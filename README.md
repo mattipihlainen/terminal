@@ -1,77 +1,110 @@
-# Ottawa TRMNL Weather v6
+# Ottawa family screen for TRMNL
 
-A custom Ottawa family weather screen for TRMNL.
+A custom TRMNL private plugin for the family: Ottawa weather plus everything
+the household needs at a glance on its way out the door.
 
-## What v6 fixes
+## What it shows
 
-- One shared Open-Meteo request is used even if TRMNL Preview and the physical device request the screen at the same time.
-- Weather is cached for 10 minutes.
-- Once weather has been fetched successfully, TRMNL is served immediately from cache while a refresh happens in the background.
-- The old aggressive 12-second weather abort/retry loop has been removed.
-- On a cold Render start, the server allows up to 35 seconds for the first weather response without cancelling the underlying request.
-- iCloud calendar feeds are cached independently for 5 minutes and cannot take the weather screen down.
+- **Now and today/tomorrow**: current temperature with an icon, high/low, and
+  hour-by-hour weather. All icons are inline SVG (no font glyphs), so they
+  render the same on the e-ink screen.
+- **What to wear**: one banner that picks the most important thing: icy
+  freezing rain, snow (with cm), raincoat, wind chill (hat + mitts, neck
+  warmer, extreme cold), strong wind or heat. It turns black when it's serious.
+- **Environment Canada alerts**: active warnings, watches and advisories
+  for Ottawa appear in a black bar at the top.
+- **School buses**: on weekday mornings (6–10 AM) the OSTA cancellations page
+  is checked. Board-wide notices like "all transportation cancelled" always
+  show. Set `SCHOOL_BUS_SCHOOLS` and/or `SCHOOL_BUS_RUNS` to also flag your own
+  school's run.
+- **Trips**: a countdown before a trip, a themed banner for the last 3 days
+  (tropical for warm places, with live weather at the destination), and
+  flight/train details whenever one leaves within 3 days. The footer shows
+  "Away in … · home …" while away.
+- **Holidays and birthdays**: banners for Christmas Eve/Day, New Year's Eve/Day,
+  Valentine's, Easter, Canada Day, Halloween (with the spider and pumpkins),
+  birthdays from the calendar, the first and last day of school, the first
+  snow of the season and big snow days.
+- **Countdowns**: "27 sleeps to Christmas". Includes calendar events with
+  *birthday* or *countdown* in the title, plus `COUNTDOWN_KEYWORDS`.
+- **Sunset and daylight**: "Sunset 4:22 PM · 8h 43m daylight (+1 min)".
+- **Chores**: a daily rotation from `CHORES`.
+- Calendar (7–10 AM and after 8 PM), Clare's work panel and walk-home weather,
+  the tomorrow rundown, Uber Eats delivery strip, joke and animal fact of the day.
 
-## Existing behavior retained
+## Configuration (environment)
 
-- Ottawa weather, Celsius.
-- Current temperature always visible.
-- Weekday 7–8 AM School Morning view; weekends stay on Today.
-- 8–9 AM calendar view.
-- Evening tomorrow-focused view.
-- Daily kids joke.
-- Raincoat warning.
-- Two iCloud calendar feeds.
-- 4–7 PM Clare Work panel when an evening event contains `CLARE WORK`.
-- Clare panel includes walk-home weather, overnight hazards, and tomorrow at 7 AM.
+| Variable | What it does |
+| --- | --- |
+| `ICLOUD_CALENDAR_URL`, `ICLOUD_CALENDAR_URL_2` | Private iCloud calendar feeds (`webcal://` is fine). |
+| `TRIPS` or `TRIPS_FILE` | Trips as JSON (see below). Keep trip details out of this public repo. |
+| `CHORES` | `Dishes=Ann,Ben; Feed the cat=Ben,Ann`: one name per chore, rotating daily. |
+| `SCHOOL_BUS_SCHOOLS` | Comma list of school names to watch on the OSTA page. |
+| `SCHOOL_BUS_RUNS` | Comma list of bus route/run numbers to watch. |
+| `COUNTDOWN_KEYWORDS` | Extra calendar words that get a countdown, e.g. `tournament,recital`. |
+| `UBER_RELAY_TOKEN` | When set, posts to the Uber relay must send `X-Relay-Token`. |
+| `PORT` | Port to listen on (3106 on the apps box). |
 
-## Render
+Trips JSON (times are local wall-clock times at each airport or station):
 
-Build command: `npm install`
+```json
+[{
+  "name": "Mexico", "start": "2026-12-02", "end": "2026-12-09",
+  "destination": "Cancun", "theme": "tropical",
+  "legs": [
+    { "type": "flight", "number": "AC 1234", "from": "YOW", "to": "CUN",
+      "depart": "2026-12-02T06:15", "arrive": "2026-12-02T11:05" },
+    { "type": "train", "number": "VIA 45", "from": "Ottawa", "to": "Toronto",
+      "depart": "2027-03-12T09:30", "arrive": "2027-03-12T13:55" }
+  ]
+}]
+```
 
-Start command: `npm start`
+`theme` is optional; warm destinations get the tropical banner automatically.
 
-Environment variables:
+Flights and trains can also just live in the iCloud calendar. Timed events
+titled like `Flight AC 1234 YOW → CUN`, `✈ Ottawa to Cancún` or
+`VIA 45 Ottawa → Toronto` are picked up. A multi-day all-day event like
+`Florida trip 🌴` becomes a trip with a countdown.
 
-- `ICLOUD_CALENDAR_URL`
-- `ICLOUD_CALENDAR_URL_2`
+## Running it
 
-Do not commit the private iCloud URLs to GitHub. Render accepts the original `webcal://` values.
+- Production: the OVH apps box, systemd service `fc-terminal`, port 3106,
+  working directory `/srv/apps/terminal`, env file `/etc/fc-apps/terminal.env`.
+  It moved off Render on 2026-11-28; do not redeploy to Render.
+- Deploy the whole repository (`server.js`, `lib/`, `package.json`,
+  `package-lock.json`), then `npm ci --omit=dev` and restart `fc-terminal`.
+  `server.js` no longer runs on its own: it needs the `lib/` folder.
+- `GET /weather` is the TRMNL polling URL; `GET /health` shows version and
+  the state of every data source.
 
-## TRMNL
+## TRMNL markup
 
-Polling URL:
+Paste `full.liquid` into the private plugin's **Full** markup editor. Older
+pasted markup keeps working with this server, but you need the new markup to
+see the new features.
 
-`https://terminal-in32.onrender.com/weather`
+## Development
 
-Paste `full-liquid.txt` (or `full.liquid`) into the TRMNL Private Plugin **Full** markup editor.
+```sh
+npm install
+npm test                 # unit + end-to-end tests, no network needed
+npm run preview          # renders every scenario to preview/*.html
+npm run preview -- --png # also 800x480 screenshots + overflow check (needs Playwright)
+```
 
+Scenarios live in `scripts/scenarios.js` (tropical countdown, ice storm with
+cancelled buses, snow day, birthday, Christmas with a train, Halloween, plain
+day, weather outage).
 
-## v7 Clare panel cleanup
-When Clare Work is active, the walk-home forecast is the only dedicated 7 AM callout. The duplicate Tomorrow at 7 AM card and Tomorrow Morning summary are hidden, and the hourly row starts at 8 AM.
+## Data sources
 
+- Weather: Open-Meteo, with MET Norway as fallback after an HTTP 429. Shared
+  cache, 15 minutes.
+- Alerts: Environment Canada MSC GeoMet `weather-alerts`, 10-minute cache.
+- School buses: OSTA (`osta.mybusplanner.ca`), 5-minute cache, weekday mornings only.
+- Sunrise/sunset: calculated locally.
+- Destination weather: Open-Meteo geocoding + forecast, 30-minute cache.
 
-## v8 weather-source resilience
-
-This version fixes repeated HTTP 429 rate-limit failures from Open-Meteo on shared Render IPs. It uses Open-Meteo as the primary source, enters a 30-minute cooldown after a 429, and automatically falls back to MET Norway. Successful weather is cached for 15 minutes and shared across all TRMNL/preview requests.
-
-
-## v9
-- Adds a different kid-friendly animal fact each day.
-- Uses the space to the right of Joke of the Day for the animal fact.
-- Joke and animal fact stay fixed for the Ottawa calendar day and change the next day.
-
-
-## v10 fix
-The animal fact is now exposed as a simple root-level `animal_fact_text` field for maximum TRMNL Liquid compatibility.
-
-
-## v11 animal fact fix
-The animal fact is now exposed under both `animal_fact_text` and `animal_fact_of_day`, and the Liquid template falls back to the older nested `animal_fact.text` value. This prevents a blank fact while TRMNL is still holding an older cached plugin payload.
-
-
-## v12 calendar layout changes
-
-- `Clare work` is no longer shown as a normal 8–9 AM calendar event.
-- When a Clare Work event is present, the weather/raincoat row shows a compact **CLARE WORKS TONIGHT** note with the shift time.
-- The normal calendar list is deduplicated, excludes Clare Work, and is capped at 4 events so it cannot push the joke/animal fact off screen.
-- During 4–7 PM, the existing detailed Clare walk-home/overnight weather panel remains active.
+Every optional source has a short timeout and falls back to its last good
+value, so none of them can hold up or break the screen.

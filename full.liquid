@@ -1,85 +1,178 @@
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="ic-clear" viewBox="0 0 32 32"><g fill="none" stroke="#000" stroke-width="2.6" stroke-linecap="round"><circle cx="16" cy="16" r="6"/><path d="M16 3v4M16 25v4M3 16h4M25 16h4M6.8 6.8l2.8 2.8M22.4 22.4l2.8 2.8M6.8 25.2l2.8-2.8M22.4 9.6l2.8-2.8"/></g></symbol>
+    <symbol id="ic-partly" viewBox="0 0 32 32"><g fill="none" stroke="#000" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="4.5"/><path d="M11 2.5v2.5M2.5 11H5M4.9 4.9l1.8 1.8M17.1 4.9l-1.8 1.8M4.9 17.1l1.8-1.8"/></g><path d="M11 27a4.6 4.6 0 0 1 .4-9.2A6.4 6.4 0 0 1 23.6 16.6 5.2 5.2 0 0 1 24.5 27Z" fill="#fff" stroke="#000" stroke-width="2.4" stroke-linejoin="round"/></symbol>
+    <symbol id="ic-cloud" viewBox="0 0 32 32"><path d="M8.5 25a5.3 5.3 0 0 1 .5-10.6A7.6 7.6 0 0 1 23.4 13a6 6 0 0 1 1 12Z" fill="none" stroke="#000" stroke-width="2.6" stroke-linejoin="round"/></symbol>
+    <symbol id="ic-fog" viewBox="0 0 32 32"><path d="M5 10h22M3 16h26M5 22h22M9 28h14" fill="none" stroke="#000" stroke-width="2.6" stroke-linecap="round"/></symbol>
+    <symbol id="ic-rain" viewBox="0 0 32 32"><path d="M8.5 19a5 5 0 0 1 .5-10A7.2 7.2 0 0 1 22.8 7.6a5.7 5.7 0 0 1 1 11.4Z" fill="none" stroke="#000" stroke-width="2.4" stroke-linejoin="round"/><path d="M11 22l-2 6M17 22l-2 6M23 22l-2 6" stroke="#000" stroke-width="2.6" stroke-linecap="round"/></symbol>
+    <symbol id="ic-snow" viewBox="0 0 32 32"><path d="M8.5 19a5 5 0 0 1 .5-10A7.2 7.2 0 0 1 22.8 7.6a5.7 5.7 0 0 1 1 11.4Z" fill="none" stroke="#000" stroke-width="2.4" stroke-linejoin="round"/><g stroke="#000" stroke-width="2.2" stroke-linecap="round"><path d="M10 22.5v5M7.8 25h4.4M16 22.5v5M13.8 25h4.4M22 22.5v5M19.8 25h4.4"/></g></symbol>
+    <symbol id="ic-ice" viewBox="0 0 32 32"><path d="M8.5 17a5 5 0 0 1 .5-10A7.2 7.2 0 0 1 22.8 5.6a5.7 5.7 0 0 1 1 11.4Z" fill="none" stroke="#000" stroke-width="2.4" stroke-linejoin="round"/><path d="M11 20l-1.5 4M17 20l-1.5 4M23 20l-1.5 4" stroke="#000" stroke-width="2.4" stroke-linecap="round"/><path d="M4 28.5h24" stroke="#000" stroke-width="3" stroke-linecap="round"/></symbol>
+    <symbol id="ic-storm" viewBox="0 0 32 32"><path d="M8.5 18a5 5 0 0 1 .5-10A7.2 7.2 0 0 1 22.8 6.6a5.7 5.7 0 0 1 1 11.4Z" fill="none" stroke="#000" stroke-width="2.4" stroke-linejoin="round"/><path d="M17 17l-5 8h4l-2 6 7-9h-4l2-5Z" fill="#000"/></symbol>
+    <symbol id="ic-check" viewBox="0 0 32 32"><path d="M6 17l6.5 6.5L26 9" fill="none" stroke="#000" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="ic-cold" viewBox="0 0 32 32"><g fill="none" stroke="#000" stroke-width="2.4" stroke-linecap="round"><path d="M13 19.5V6a3 3 0 0 1 6 0v13.5a5.5 5.5 0 1 1-6 0Z"/><path d="M23 7h5M23 12h4"/></g><circle cx="16" cy="24" r="2.8" fill="#000"/></symbol>
+    <symbol id="ic-hot" viewBox="0 0 32 32"><circle cx="16" cy="16" r="7" fill="#000"/><path d="M16 2v4M16 26v4M2 16h4M26 16h4M6 6l2.8 2.8M23.2 23.2L26 26M6 26l2.8-2.8M23.2 8.8L26 6" stroke="#000" stroke-width="2.6" stroke-linecap="round"/></symbol>
+    <symbol id="ic-wind" viewBox="0 0 32 32"><path d="M3 12h16a4 4 0 1 0-4-4M3 18h22a4 4 0 1 1-4 4M3 24h10" fill="none" stroke="#000" stroke-width="2.6" stroke-linecap="round"/></symbol>
+    <symbol id="ic-alert-light" viewBox="0 0 32 32"><path d="M16 3L30 28H2Z" fill="#fff" stroke="#fff" stroke-width="2" stroke-linejoin="round"/><path d="M16 11v8" stroke="#000" stroke-width="3.2" stroke-linecap="round"/><circle cx="16" cy="23.5" r="1.9" fill="#000"/></symbol>
+    <symbol id="ic-alert" viewBox="0 0 32 32"><path d="M16 3L30 28H2Z" fill="#000"/><path d="M16 11v8" stroke="#fff" stroke-width="3.2" stroke-linecap="round"/><circle cx="16" cy="23.5" r="1.9" fill="#fff"/></symbol>
+    <symbol id="ic-flight" viewBox="0 0 32 32"><path d="M29 13.5c0-1.2-1-2-2.2-2H20L13 2h-3l3.5 9.5H7L4.5 8H2l1.8 5.5L2 19h2.5L7 15.5h6.5L10 25h3l7-9.5h6.8c1.2 0 2.2-.8 2.2-2Z" fill="#000"/></symbol>
+    <symbol id="ic-train" viewBox="0 0 32 32"><rect x="7" y="3" width="18" height="21" rx="4" fill="none" stroke="#000" stroke-width="2.4"/><path d="M7 14h18" stroke="#000" stroke-width="2.4"/><circle cx="11.5" cy="19" r="1.8" fill="#000"/><circle cx="20.5" cy="19" r="1.8" fill="#000"/><path d="M10 24l-3 5M22 24l3 5" stroke="#000" stroke-width="2.4" stroke-linecap="round"/></symbol>
+    <symbol id="th-tropical" viewBox="0 0 64 48"><circle cx="50" cy="12" r="7" fill="#000"/><path d="M50 1v3M61 12h-3M57.8 4.2l-2 2M57.8 19.8l-2-2" stroke="#000" stroke-width="2" stroke-linecap="round"/><path d="M24 46c1-10 2-20-1-30" fill="none" stroke="#000" stroke-width="3.2" stroke-linecap="round"/><path d="M23 16c-6-6-14-6-19-1 6-1 11 0 19 1ZM23 16c-2-7-8-12-15-11 6 2 10 5 15 11ZM23 16c3-7 10-10 17-8-6 1-11 4-17 8ZM23 16c7-3 14-1 18 5-6-3-11-4-18-5Z" fill="#000"/><circle cx="25" cy="19" r="2" fill="#000"/><circle cx="21" cy="20" r="2" fill="#000"/><path d="M2 46c5-3 9-3 14 0s9 3 14 0 9-3 14 0 9 3 14 0" fill="none" stroke="#000" stroke-width="2.4" stroke-linecap="round"/></symbol>
+    <symbol id="th-trip" viewBox="0 0 64 48"><rect x="16" y="14" width="32" height="26" rx="4" fill="#000"/><path d="M26 14V9h12v5" fill="none" stroke="#000" stroke-width="3"/><path d="M26 20v14M38 20v14" stroke="#fff" stroke-width="2.6"/><circle cx="22" cy="43" r="3" fill="#000"/><circle cx="42" cy="43" r="3" fill="#000"/></symbol>
+    <symbol id="th-christmas" viewBox="0 0 64 48"><path d="M32 3l5 9h-3l7 10h-4l8 12H19l8-12h-4l7-10h-3Z" fill="#000"/><rect x="29" y="34" width="6" height="8" fill="#000"/><circle cx="28" cy="22" r="1.8" fill="#fff"/><circle cx="36" cy="28" r="1.8" fill="#fff"/><circle cx="31" cy="15" r="1.6" fill="#fff"/><path d="M8 44h48" stroke="#000" stroke-width="2.4" stroke-linecap="round"/></symbol>
+    <symbol id="th-birthday" viewBox="0 0 64 48"><rect x="14" y="24" width="36" height="18" rx="3" fill="#000"/><path d="M14 31c4 3 8 3 12 0s8-3 12 0 8 3 12 0" fill="none" stroke="#fff" stroke-width="2.4"/><path d="M24 24v-8M32 24v-8M40 24v-8" stroke="#000" stroke-width="2.6"/><path d="M24 9c-2 3 0 5 0 5s2-2 0-5ZM32 9c-2 3 0 5 0 5s2-2 0-5ZM40 9c-2 3 0 5 0 5s2-2 0-5Z" fill="#000" stroke="#000" stroke-width="1.6"/><path d="M8 44h48" stroke="#000" stroke-width="2.4" stroke-linecap="round"/></symbol>
+    <symbol id="th-newyear" viewBox="0 0 64 48"><g stroke="#000" stroke-width="2.4" stroke-linecap="round"><path d="M20 24V8M20 24l-11-6M20 24l11-6M20 24l-8 11M20 24l8 11"/><path d="M46 20v-9M46 20l-7-3M46 20l7-3M46 20l-5 7M46 20l5 7"/></g><circle cx="20" cy="24" r="3" fill="#000"/><circle cx="46" cy="20" r="2.4" fill="#000"/><path d="M6 44h52" stroke="#000" stroke-width="2.4" stroke-linecap="round"/></symbol>
+    <symbol id="th-valentine" viewBox="0 0 64 48"><path d="M32 42S10 29 10 16a10 10 0 0 1 22-3 10 10 0 0 1 22 3c0 13-22 26-22 26Z" fill="#000"/></symbol>
+    <symbol id="th-easter" viewBox="0 0 64 48"><ellipse cx="32" cy="26" rx="14" ry="18" fill="#000"/><path d="M18 22c5 3 9 3 14 0s9-3 14 0M18.5 31c4.5 3 9 3 13.5 0s9-3 13.5 0" fill="none" stroke="#fff" stroke-width="2.4"/></symbol>
+    <symbol id="th-canada" viewBox="0 0 64 48"><path d="M32 4l4 8 5-3-2 11 6-6 2 5 6-1-3 9 3 2-14 6 1 7h-3v6h-2v-6h-3l1-7-14-6 3-2-3-9 6 1 2-5 6 6-2-11 5 3Z" fill="#000"/></symbol>
+    <symbol id="th-school" viewBox="0 0 64 48"><path d="M32 6L4 18l28 12 28-12Z" fill="#000"/><path d="M14 23v10c10 7 26 7 36 0V23" fill="none" stroke="#000" stroke-width="3"/><path d="M56 19v14" stroke="#000" stroke-width="2.4"/></symbol>
+    <symbol id="th-snow" viewBox="0 0 64 48"><g stroke="#000" stroke-width="2.6" stroke-linecap="round"><path d="M32 4v40M14.7 14l34.6 20M14.7 34l34.6-20"/><path d="M27 8l5 5 5-5M27 40l5-5 5 5M15 21l7 1-2-7M49 27l-7-1 2 7M15 27l7-1-2 7M49 21l-7 1 2-7"/></g></symbol>
+    <symbol id="th-halloween" viewBox="0 0 48 40"><path d="M25 1 q3 4 0 8 l-4 0 q-1 -5 4 -8 Z" fill="#000"/><ellipse cx="24" cy="24" rx="21" ry="14" fill="#000"/><polygon points="16,19 21,19 18.5,14.5" fill="#fff"/><polygon points="27,19 32,19 29.5,14.5" fill="#fff"/><path d="M13 27 L18 30 L21 27.5 L24 30.5 L27 27.5 L30 30 L35 27 L33.5 32.5 Q24 36 14.5 32.5 Z" fill="#fff"/></symbol>
+  </defs>
+</svg>
 <style>
-  .wx-screen { width:100%; height:100%; padding:18px 24px 14px; box-sizing:border-box; font-family:Arial,Helvetica,sans-serif; color:#000; background:#fff; overflow:hidden; }
-  .wx-header { height:100px; display:flex; align-items:center; justify-content:space-between; border-bottom:3px solid #000; padding-bottom:10px; box-sizing:border-box; }
-  .wx-current { width:54%; display:flex; align-items:center; }
-  .wx-temp { font-size:78px; line-height:78px; font-weight:700; letter-spacing:-4px; margin-right:24px; white-space:nowrap; }
+  .wx-screen { width:100%; height:100%; padding:14px 24px 10px; box-sizing:border-box; font-family:Arial,Helvetica,sans-serif; color:#000; background:#fff; overflow:hidden; display:flex; flex-direction:column; position:relative; }
+  .wx-screen > * { flex:0 0 auto; }
+  .wx-ic { width:26px; height:26px; display:block; }
+  .wx-header { height:96px; display:flex; align-items:center; justify-content:space-between; border-bottom:3px solid #000; padding-bottom:8px; box-sizing:border-box; }
+  .wx-current { width:56%; display:flex; align-items:center; }
+  .wx-temp { font-size:78px; line-height:78px; font-weight:700; letter-spacing:-4px; margin-right:18px; white-space:nowrap; }
+  .wx-now-icon { width:46px; height:46px; margin-right:16px; flex:0 0 auto; }
   .wx-current-label { font-size:13px; font-weight:700; text-transform:uppercase; letter-spacing:1.4px; margin-bottom:4px; }
   .wx-condition { font-size:25px; line-height:28px; font-weight:700; }
   .wx-feels { font-size:17px; margin-top:3px; }
-  .wx-summary { width:43%; text-align:right; }
+  .wx-summary { width:42%; text-align:right; }
   .wx-day { font-size:13px; font-weight:700; letter-spacing:1px; text-transform:uppercase; margin-bottom:4px; }
   .wx-mode { font-size:28px; line-height:30px; font-weight:800; text-transform:uppercase; }
   .wx-highlow { font-size:17px; margin-top:4px; }
-  .wx-rain { height:64px; display:flex; align-items:center; border-bottom:2px solid #000; }
-  .wx-rain-symbol { width:50px; font-size:38px; font-weight:700; }
+  .wx-rain { height:60px; display:flex; align-items:center; border-bottom:2px solid #000; }
+  .wx-rain-symbol { width:52px; flex:0 0 auto; }
+  .wx-rain-symbol .wx-ic { width:38px; height:38px; }
   .wx-rain-title { font-size:22px; line-height:24px; font-weight:800; text-transform:uppercase; }
   .wx-rain-detail { font-size:14px; line-height:16px; margin-top:2px; }
-  .wx-section-title { font-size:13px; line-height:15px; font-weight:800; letter-spacing:1.1px; text-transform:uppercase; margin-bottom:6px; }
+  .wx-rain.danger { background:#000; color:#fff; padding:0 10px; margin:0 -10px; border-bottom:none; }
+  .wx-rain.danger .wx-rain-symbol .wx-ic { background:#fff; border-radius:6px; padding:3px; box-sizing:border-box; }
+  .wx-section-title { font-size:13px; line-height:15px; font-weight:800; letter-spacing:1.1px; text-transform:uppercase; margin-bottom:5px; }
   .wx-hours { width:100%; display:flex; justify-content:space-between; }
   .wx-hour { width:12%; text-align:center; }
   .wx-hour-time { font-size:14px; line-height:16px; font-weight:700; white-space:nowrap; }
-  .wx-hour-icon { font-size:25px; line-height:28px; height:28px; overflow:hidden; }
+  .wx-hour-icon { height:30px; display:flex; justify-content:center; align-items:center; }
   .wx-hour-temp { font-size:27px; line-height:29px; font-weight:800; white-space:nowrap; }
   .wx-hour-rain { font-size:12px; line-height:14px; }
-  .wx-hourly { padding-top:8px; }
+  .wx-hourly { padding-top:7px; }
   .wx-clare { border-bottom:2px solid #000; padding:8px 0 7px; }
-  .wx-clare-title { font-size:18px; line-height:20px; font-weight:800; letter-spacing:.7px; text-transform:uppercase; margin-bottom:5px; }
+  .wx-clare-title { font-size:18px; line-height:20px; font-weight:800; letter-spacing:.7px; text-transform:uppercase; margin-bottom:5px; display:flex; align-items:center; }
+  .wx-clare-title .wx-ic { width:20px; height:20px; margin-right:6px; }
   .wx-clare-grid { display:grid; grid-template-columns:1fr 1fr; column-gap:24px; }
   .wx-clare-label { font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:.9px; margin-bottom:2px; }
   .wx-clare-main { font-size:18px; line-height:20px; font-weight:800; }
   .wx-clare-detail { font-size:12px; line-height:14px; margin-top:2px; }
   .wx-clare-overnight { font-size:12px; line-height:14px; margin-top:5px; font-weight:700; }
-  .wx-calendar { border-top:2px solid #000; margin-top:8px; padding-top:7px; }
+  .wx-calendar { border-top:2px solid #000; margin-top:7px; padding-top:6px; }
   .wx-cal-grid { display:grid; grid-template-columns:1fr 1fr; column-gap:24px; row-gap:4px; }
   .wx-cal-row { display:flex; min-width:0; }
-  .wx-cal-time { width:74px; font-size:14px; font-weight:800; flex:0 0 auto; }
+  .wx-cal-time { min-width:74px; margin-right:8px; font-size:14px; font-weight:800; flex:0 0 auto; white-space:nowrap; }
   .wx-cal-title { font-size:15px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .wx-cal-location { font-size:11px; font-weight:400; }
-  .wx-info-line { font-size:14px; line-height:18px; font-weight:700; margin-bottom:2px; }
-  .wx-fun-row { border-top:2px solid #000; margin-top:8px; padding-top:7px; display:grid; grid-template-columns:1fr 1fr; column-gap:24px; }
+  .wx-info-line { font-size:14px; line-height:18px; font-weight:700; margin-bottom:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .wx-fun-row { border-top:2px solid #000; margin-top:7px; padding-top:6px; display:grid; grid-template-columns:1fr 1fr; column-gap:24px; flex:1 1 auto; min-height:0; overflow:hidden; }
   .wx-fun-right { border-left:1px solid #000; padding-left:20px; }
   .wx-joke-label { font-size:11px; line-height:13px; font-weight:800; letter-spacing:1.2px; text-transform:uppercase; margin-bottom:2px; }
-  .wx-joke-question { font-size:17px; line-height:19px; font-weight:700; }
-  .wx-joke-answer { font-size:14px; line-height:16px; margin-top:1px; }
-  .wx-fact-text { font-size:16px; line-height:19px; font-weight:700; }
-  .wx-uber { background:#000; color:#fff; display:flex; align-items:center; justify-content:space-between; padding:5px 12px; margin-top:8px; }
+  .wx-joke-question { font-size:19px; line-height:22px; font-weight:700; }
+  .wx-joke-answer { font-size:16px; line-height:19px; margin-top:2px; }
+  .wx-fact-text { font-size:18px; line-height:22px; font-weight:700; }
+  .wx-uber { background:#000; color:#fff; display:flex; align-items:center; justify-content:space-between; padding:5px 12px; margin-top:6px; }
   .wx-uber-main { font-size:16px; line-height:19px; font-weight:800; text-transform:uppercase; letter-spacing:.6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .wx-uber-eta { font-size:16px; line-height:19px; font-weight:800; white-space:nowrap; margin-left:14px; }
-  .wx-footer { height:18px; display:flex; justify-content:space-between; align-items:flex-end; font-size:10px; line-height:11px; margin-top:4px; }
+  .wx-strip { height:16px; display:flex; justify-content:space-between; align-items:flex-end; font-size:11px; line-height:12px; font-weight:700; margin-top:4px; white-space:nowrap; }
+  .wx-strip-items { overflow:hidden; text-overflow:ellipsis; margin-right:12px; }
+  .wx-strip-updated { font-weight:400; flex:0 0 auto; }
+
+  .wx-banner { height:46px; display:flex; align-items:center; border-bottom:2px solid #000; margin-bottom:4px; }
+  .wx-banner-art { width:60px; height:44px; flex:0 0 auto; margin-right:12px; }
+  .wx-banner-text { flex:1 1 auto; min-width:0; }
+  .wx-banner-title { font-size:24px; line-height:26px; font-weight:800; letter-spacing:.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .wx-banner-sub { font-size:12px; line-height:14px; font-weight:700; letter-spacing:1px; text-transform:uppercase; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .wx-banner-extra { flex:0 0 auto; font-size:14px; line-height:16px; font-weight:800; text-align:right; border:2px solid #000; padding:4px 8px; margin-left:12px; max-width:250px; }
+
+  .wx-urgent { background:#000; color:#fff; padding:4px 10px; margin:0 -10px 4px; }
+  .wx-urgent-line { display:flex; align-items:center; height:22px; white-space:nowrap; overflow:hidden; }
+  .wx-urgent-line .wx-ic { width:20px; height:20px; margin-right:8px; flex:0 0 auto; }
+  .wx-urgent-title { font-size:16px; font-weight:800; letter-spacing:.6px; margin-right:10px; }
+  .wx-urgent-detail { font-size:13px; font-weight:700; overflow:hidden; text-overflow:ellipsis; }
+
+  .wx-travel { display:grid; grid-template-columns:1fr 1fr; column-gap:20px; border-bottom:2px solid #000; padding:6px 0; }
+  .wx-leg { display:flex; align-items:center; min-width:0; }
+  .wx-leg .wx-ic { width:28px; height:28px; margin-right:10px; flex:0 0 auto; }
+  .wx-leg-label { font-size:16px; line-height:18px; font-weight:800; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .wx-leg-when { font-size:13px; line-height:15px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+
+  .hw-spider { position:absolute; top:150px; right:30px; }
+  .hw-pumpkin-bl { position:absolute; bottom:30px; left:300px; }
+  .hw-pumpkin-br { position:absolute; bottom:30px; right:24px; }
 </style>
-{% if date_label contains "OCTOBER 31" %}
+{% if layout.compact == true %}
 <style>
-  .wx-screen { position:relative; }
-  .wx-header { height:88px; }
-  .wx-rain { height:52px; }
-  .hw-banner { height:40px; display:flex; align-items:center; justify-content:center; border-bottom:2px solid #000; }
-  .hw-banner-text { text-align:center; margin:0 14px; }
-  .hw-banner-title { font-size:21px; line-height:22px; font-weight:800; letter-spacing:3px; text-transform:uppercase; }
-  .hw-banner-sub { font-size:11px; line-height:13px; font-weight:700; letter-spacing:1.6px; text-transform:uppercase; }
-  .hw-spider { position:absolute; top:132px; right:30px; }
-  .hw-pumpkin-bl { position:absolute; bottom:16px; left:6px; }
-  .hw-pumpkin-br { position:absolute; bottom:16px; right:6px; }
-  .hw-bat1 { position:absolute; top:8px; left:356px; }
-  .hw-bat2 { position:absolute; top:26px; left:404px; }
-  .wx-hourly { padding-top:2px; }
-  .wx-fun-row { margin-top:4px; }
+  .wx-header { height:84px; }
+  .wx-temp { font-size:66px; line-height:66px; }
+  .wx-now-icon { width:40px; height:40px; }
+  .wx-rain { height:48px; }
+  .wx-rain-symbol .wx-ic { width:32px; height:32px; }
+  .wx-rain-title { font-size:20px; line-height:22px; }
+  .wx-hourly { padding-top:4px; }
+  .wx-hour-icon { height:24px; }
+  .wx-hour-icon .wx-ic { width:22px; height:22px; }
+  .wx-hour-temp { font-size:24px; line-height:26px; }
+  .wx-fun-row { margin-top:5px; padding-top:4px; }
+  .wx-calendar { margin-top:5px; padding-top:4px; }
+  .wx-joke-question { font-size:17px; line-height:19px; }
+  .wx-joke-answer { font-size:14px; line-height:16px; }
+  .wx-fact-text { font-size:16px; line-height:19px; }
 </style>
 {% endif %}
-
-
-{% if next_day.visible == true %}
+{% if layout.tight == true or next_day.visible == true %}
 <style>
-  .wx-header { height:88px; }
-  .wx-rain { height:52px; }
   .wx-hour-icon { display:none; }
-  .wx-hour-temp { font-size:23px; line-height:25px; }
+  .wx-hour-temp { font-size:22px; line-height:24px; }
+  .wx-joke-question { font-size:15px; line-height:17px; }
+  .wx-joke-answer { font-size:13px; line-height:15px; }
+  .wx-fact-text { font-size:14px; line-height:17px; }
+</style>
+{% endif %}
+{% if layout.tight == true and next_day.visible == true %}
+<style>
+  .wx-fun-row { display:none; }
+  .wx-strip { margin-top:auto; }
 </style>
 {% endif %}
 
 <div class="wx-screen">
+  {% if theme.visible == true %}
+  <div class="wx-banner">
+    <svg class="wx-banner-art"><use href="#th-{{ theme.kind }}"/></svg>
+    <div class="wx-banner-text">
+      <div class="wx-banner-title">{{ theme.title }}</div>
+      {% if theme.sub != "" %}<div class="wx-banner-sub">{{ theme.sub }}</div>{% endif %}
+    </div>
+    {% if theme.extra != "" %}<div class="wx-banner-extra">{{ theme.extra }}</div>{% endif %}
+  </div>
+  {% endif %}
+
+  {% if urgent.active == true %}
+  <div class="wx-urgent">
+    {% for line in urgent.lines %}
+    <div class="wx-urgent-line">
+      <svg class="wx-ic"><use href="#ic-alert-light"/></svg>
+      <span class="wx-urgent-title">{{ line.title }}</span>
+      <span class="wx-urgent-detail">{{ line.detail }}</span>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
   <div class="wx-header">
     <div class="wx-current">
       <div class="wx-temp">{{ current.temp }}°</div>
+      <svg class="wx-now-icon"><use href="#ic-{{ current.icon_key }}"/></svg>
       <div>
         <div class="wx-current-label">Ottawa · Now</div>
         <div class="wx-condition">{{ current.condition }}</div>
@@ -94,20 +187,9 @@
     </div>
   </div>
 
-{% if date_label contains "OCTOBER 31" %}
-  <div class="hw-banner">
-    <svg width="40" height="34" viewBox="0 0 48 40" xmlns="http://www.w3.org/2000/svg"><path d="M25 1 q3 4 0 8 l-4 0 q-1 -5 4 -8 Z" fill="#000"/><ellipse cx="24" cy="24" rx="21" ry="14" fill="#000"/><ellipse cx="24" cy="24" rx="12" ry="14" fill="none" stroke="#fff" stroke-width="1.4"/><ellipse cx="24" cy="24" rx="4" ry="14" fill="none" stroke="#fff" stroke-width="1.2"/><polygon points="16,19 21,19 18.5,14.5" fill="#fff"/><polygon points="27,19 32,19 29.5,14.5" fill="#fff"/><polygon points="22.5,24 25.5,24 24,21" fill="#fff"/><path d="M13 27 L18 30 L21 27.5 L24 30.5 L27 27.5 L30 30 L35 27 L33.5 32.5 Q24 36 14.5 32.5 Z" fill="#fff"/></svg>
-    <div class="hw-banner-text">
-      <div class="hw-banner-title">Happy Halloween</div>
-      <div class="hw-banner-sub">Trick or treat, Ottawa!</div>
-    </div>
-    <svg width="30" height="38" viewBox="0 0 36 44" xmlns="http://www.w3.org/2000/svg"><path d="M18 3 C9 3 5 11 5 20 L5 41 L10 36 L14 41 L18 36 L22 41 L26 36 L31 41 L31 20 C31 11 27 3 18 3 Z" fill="#fff" stroke="#000" stroke-width="2.5"/><ellipse cx="13" cy="19" rx="2.4" ry="3.4" fill="#000"/><ellipse cx="23" cy="19" rx="2.4" ry="3.4" fill="#000"/><ellipse cx="18" cy="27" rx="2.8" ry="4" fill="#000"/></svg>
-  </div>
-{% endif %}
-
   {% if clare_work.active == true %}
     <div class="wx-clare">
-      <div class="wx-clare-title">{% if clare_work.urgent == true %}⚠ {% endif %}Clare work tonight · {{ clare_work.event_time }}</div>
+      <div class="wx-clare-title">{% if clare_work.urgent == true %}<svg class="wx-ic"><use href="#ic-alert"/></svg>{% endif %}Clare work tonight · {{ clare_work.event_time }}</div>
       <div class="wx-clare-grid">
         <div>
           <div class="wx-clare-label">{{ clare_work.walk_home.label }}</div>
@@ -118,33 +200,35 @@
       <div class="wx-clare-overnight">Overnight: {{ clare_work.overnight }}</div>
     </div>
   {% else %}
-    <div class="wx-rain">
-      {% if weather_ok == false %}
-        <div class="wx-rain-symbol">!</div>
-      {% else %}
-        {% if raincoat.needed == true %}
-          <div class="wx-rain-symbol">☂</div>
-        {% else %}
-          <div class="wx-rain-symbol">✓</div>
-        {% endif %}
-      {% endif %}
+    <div class="wx-rain {{ wear.level }}">
+      <div class="wx-rain-symbol"><svg class="wx-ic"><use href="#ic-{{ wear.icon_key }}"/></svg></div>
       <div>
-        <div class="wx-rain-title">{{ raincoat.title }}</div>
-        <div class="wx-rain-detail">{{ raincoat.message }}</div>
+        <div class="wx-rain-title">{{ wear.title }}</div>
+        <div class="wx-rain-detail">{{ wear.message }}</div>
       </div>
     </div>
   {% endif %}
-{% if uber.active %}
-<style>
-  .wx-hourly { padding-top:0; }
-  .wx-fun-row { margin-top:2px; }
-  .wx-calendar { margin-top:4px; }
-</style>
+
+  {% if travel.visible == true %}
+  <div class="wx-travel">
+    {% for leg in travel.legs %}
+    <div class="wx-leg">
+      <svg class="wx-ic"><use href="#ic-{{ leg.type }}"/></svg>
+      <div style="min-width:0">
+        <div class="wx-leg-label">{{ leg.label }}</div>
+        <div class="wx-leg-when">{{ leg.when }}</div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  {% if uber.active %}
   <div class="wx-uber">
     <div class="wx-uber-main">Pizza delivery · {{ uber.restaurant }} · {{ uber.status }}</div>
     <div class="wx-uber-eta">{{ uber.eta }}</div>
   </div>
-{% endif %}
+  {% endif %}
 
   <div class="wx-hourly">
     <div class="wx-section-title">
@@ -155,7 +239,7 @@
       {% for hour in hours %}
         <div class="wx-hour">
           <div class="wx-hour-time">{{ hour.time }}</div>
-          <div class="wx-hour-icon">{{ hour.icon }}</div>
+          <div class="wx-hour-icon"><svg class="wx-ic"><use href="#ic-{{ hour.icon_key }}"/></svg></div>
           <div class="wx-hour-temp">{{ hour.temp }}°</div>
           <div class="wx-hour-rain">Rain {{ hour.pop }}%</div>
         </div>
@@ -208,29 +292,18 @@
     </div>
     <div class="wx-fun-right">
       <div class="wx-joke-label">Animal fact of the day</div>
-      <div class="wx-fact-text">
-        {% if animal_fact_text %}
-          {{ animal_fact_text }}
-        {% elsif animal_fact_of_day %}
-          {{ animal_fact_of_day }}
-        {% elsif animal_fact and animal_fact.text %}
-          {{ animal_fact.text }}
-        {% else %}
-          Animal fact loading...
-        {% endif %}
-      </div>
+      <div class="wx-fact-text">{{ animal_fact_text }}</div>
     </div>
   </div>
 
-  <div class="wx-footer">
-    <div>{% if stale == true %}Using last successful weather update{% else %}Ottawa, Ontario{% endif %}</div>
-    <div>Updated {{ updated }}</div>
+  <div class="wx-strip">
+    <div class="wx-strip-items">{{ strip.items | join: "  ·  " }}</div>
+    <div class="wx-strip-updated">{{ strip.updated }}</div>
   </div>
-{% if date_label contains "OCTOBER 31" %}
+
+{% if theme.kind == "halloween" %}
   <div class="hw-spider"><svg width="30" height="62" viewBox="0 0 30 62" xmlns="http://www.w3.org/2000/svg"><line x1="15" y1="0" x2="15" y2="32" stroke="#000" stroke-width="1.5"/><path d="M10 38 Q2 36 0 28 M10 42 Q1 42 0 48 M20 38 Q28 36 30 28 M20 42 Q29 42 30 48 M10 46 Q3 50 3 56 M20 46 Q27 50 27 56" fill="none" stroke="#000" stroke-width="1.8"/><circle cx="15" cy="44" r="7" fill="#000"/><circle cx="15" cy="34" r="4" fill="#000"/><circle cx="13.4" cy="33" r="1" fill="#fff"/><circle cx="16.6" cy="33" r="1" fill="#fff"/></svg></div>
-  <div class="hw-bat1"><svg width="44" height="18" viewBox="0 0 60 24" xmlns="http://www.w3.org/2000/svg"><path d="M30 9 C27 3 21 2 18 6 C12 0 4 2 1 8 C5 9 7 12 7 17 C11 13 16 12 20 16 C22 12 25 11 30 19 C35 11 38 12 40 16 C44 12 49 13 53 17 C53 12 55 9 59 8 C56 2 48 0 42 6 C39 2 33 3 30 9 Z" fill="#000"/></svg></div>
-  <div class="hw-bat2"><svg width="30" height="12" viewBox="0 0 60 24" xmlns="http://www.w3.org/2000/svg"><path d="M30 9 C27 3 21 2 18 6 C12 0 4 2 1 8 C5 9 7 12 7 17 C11 13 16 12 20 16 C22 12 25 11 30 19 C35 11 38 12 40 16 C44 12 49 13 53 17 C53 12 55 9 59 8 C56 2 48 0 42 6 C39 2 33 3 30 9 Z" fill="#000"/></svg></div>
-  <div class="hw-pumpkin-bl"><svg width="24" height="20" viewBox="0 0 48 40" xmlns="http://www.w3.org/2000/svg"><path d="M25 1 q3 4 0 8 l-4 0 q-1 -5 4 -8 Z" fill="#000"/><ellipse cx="24" cy="24" rx="21" ry="14" fill="#000"/><polygon points="16,19 21,19 18.5,14.5" fill="#fff"/><polygon points="27,19 32,19 29.5,14.5" fill="#fff"/><path d="M13 27 L18 30 L21 27.5 L24 30.5 L27 27.5 L30 30 L35 27 L33.5 32.5 Q24 36 14.5 32.5 Z" fill="#fff"/></svg></div>
-  <div class="hw-pumpkin-br"><svg width="24" height="20" viewBox="0 0 48 40" xmlns="http://www.w3.org/2000/svg"><path d="M25 1 q3 4 0 8 l-4 0 q-1 -5 4 -8 Z" fill="#000"/><ellipse cx="24" cy="24" rx="21" ry="14" fill="#000"/><polygon points="16,19 21,19 18.5,14.5" fill="#fff"/><polygon points="27,19 32,19 29.5,14.5" fill="#fff"/><path d="M13 27 L18 30 L21 27.5 L24 30.5 L27 27.5 L30 30 L35 27 L33.5 32.5 Q24 36 14.5 32.5 Z" fill="#fff"/></svg></div>
+  <div class="hw-pumpkin-bl"><svg width="24" height="20"><use href="#th-halloween"/></svg></div>
+  <div class="hw-pumpkin-br"><svg width="24" height="20"><use href="#th-halloween"/></svg></div>
 {% endif %}
 </div>

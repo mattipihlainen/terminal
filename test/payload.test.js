@@ -1,0 +1,153 @@
+import { test, beforeEach } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { Liquid } from "liquidjs";
+import { CAL_URL, installFetch, openMeteo, ics } from "./fixtures.js";
+import { scenarios } from "../scripts/scenarios.js";
+
+process.env.ICLOUD_CALENDAR_URL = CAL_URL;
+const server = await import("../server.js");
+const template = fs.readFileSync(new URL("../full.liquid", import.meta.url), "utf8");
+const engine = new Liquid({ strictFilters: true });
+
+async function run(name) {
+  const scenario = scenarios[name]();
+  const saved = {};
+  for (const [k, v] of Object.entries(scenario.env)) {
+    saved[k] = process.env[k];
+    process.env[k] = v;
+  }
+  server.__resetForTests();
+  const calls = installFetch(scenario.fetch);
+  try {
+    let payload;
+    try {
+      payload = await server.makePayload(new Date(scenario.now));
+    } catch (error) {
+      payload = server.makeFallbackPayload(error, new Date(scenario.now));
+    }
+    const html = await engine.parseAndRender(template, payload);
+    return { payload, html, calls };
+  } finally {
+    for (const k of Object.keys(scenario.env)) {
+      if (saved[k] === undefined) delete process.env[k];
+      else process.env[k] = saved[k];
+    }
+  }
+}
+
+beforeEach(() => server.__resetForTests());
+
+test("screen mode follows the clock", () => {
+  const at = (weekday, hour) => server.screenMode({ weekday, hour });
+  assert.equal(at("Monday", 7), "school");
+  assert.equal(at("Saturday", 7), "day");
+  assert.equal(at("Monday", 8), "calendar");
+  assert.equal(at("Monday", 12), "day");
+  assert.equal(at("Monday", 18), "evening");
+});
+
+test("every scenario renders and keeps the old fields", async () => {
+  for (const name of Object.keys(scenarios)) {
+    const { payload, html } = await run(name);
+    assert.ok(html.includes("wx-screen"), name);
+    assert.ok(!/Liquid|undefined/.test(html), `${name} leaked template errors`);
+    // Older pasted markup still reads these.
+    for (const key of ["raincoat", "current", "focus", "hours", "calendar", "joke", "animal_fact_text", "updated", "date_label"]) {
+      assert.ok(key in payload, `${name} missing ${key}`);
+    }
+    for (const hour of payload.hours) assert.ok(hour.icon_key, `${name} hour without icon_key`);
+  }
+});
+
+test("tropical countdown: banner, destination weather, flight leg", async () => {
+  const { payload, html } = await run("tropical-countdown");
+  assert.equal(payload.theme.kind, "tropical");
+  assert.equal(payload.theme.title, "3 sleeps to Mexico!");
+  assert.equal(payload.theme.extra, "Cancún now: 29° · Clear");
+  assert.equal(payload.travel.visible, true);
+  assert.match(payload.travel.legs[0].label, /YOW → CUN/);
+  assert.ok(html.includes("#th-tropical"));
+  // The trip is in the banner, so the footer counts down to something else.
+  assert.ok(!payload.countdowns.some((c) => /Mexico/.test(c.text)));
+});
+
+test("storm morning: warning and bus cancellation in the urgent bar", async () => {
+  const { payload, html } = await run("storm-school-morning");
+  assert.equal(payload.mode, "school");
+  assert.equal(payload.wear.title, "ICY — FREEZING RAIN");
+  assert.equal(payload.urgent.lines.length, 2);
+  assert.equal(payload.urgent.lines[0].title, "FREEZING RAIN WARNING");
+  assert.equal(payload.urgent.lines[1].title, "SCHOOL BUSES CANCELLED");
+  assert.equal(payload.raincoat.title, "ICY — FREEZING RAIN");
+  assert.ok(html.includes("wx-urgent"));
+});
+
+test("school buses are only checked on weekday mornings", async () => {
+  const { calls: weekday } = await run("storm-school-morning");
+  assert.ok(weekday.some((u) => u.includes("GetGeneralNotices")));
+  const { calls: afternoon } = await run("plain");
+  assert.ok(!afternoon.some((u) => u.includes("osta")));
+});
+
+test("calendar birthdays, countdowns and the snow banner", async () => {
+  const { payload } = await run("snow-cold-calendar");
+  assert.equal(payload.wear.title, "SNOW PANTS + BOOTS");
+  assert.equal(payload.calendar.events.length, 2);
+  assert.ok(payload.countdowns.some((c) => c.text === "5 sleeps to Kid A's birthday"));
+  // Snow history fixture is empty, so this must NOT be called the first snow.
+  assert.equal(payload.theme.visible, false);
+  assert.match(payload.strip.items.join(" "), /No school bus cancellations posted/);
+
+  const { payload: bday } = await run("birthday");
+  assert.equal(bday.theme.title, "Happy birthday, Kid B!");
+});
+
+test("calendar train shows as a travel leg", async () => {
+  const { payload } = await run("christmas-train");
+  assert.equal(payload.theme.title, "Merry Christmas!");
+  assert.deepEqual(payload.travel.legs[0], { type: "train", label: "Train VIA 45 · Ottawa → Toronto", when: "Sat Dec 26 · 9:30 AM → 1:55 PM" });
+});
+
+test("weather outage falls back without crashing", async () => {
+  const { payload, html } = await run("weather-down");
+  assert.equal(payload.weather_ok, false);
+  assert.ok(html.includes("WEATHER TEMPORARILY UNAVAILABLE"));
+});
+
+test("alerts and calendar failures never break the screen", async () => {
+  server.__resetForTests();
+  const weather = openMeteo({ start: "2027-02-03" });
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (u.startsWith("https://api.open-meteo.com/v1/forecast") && !u.includes("past_days")) {
+      return new Response(JSON.stringify(weather), { status: 200 });
+    }
+    throw new Error("network down");
+  };
+  const payload = await server.makePayload(new Date("2027-02-03T13:00:00Z"));
+  assert.equal(payload.weather_ok, true);
+  assert.equal(payload.alerts.active, false);
+  assert.equal(payload.school_bus.active, false);
+});
+
+test("Clare work: exact title, starts tonight, ends tomorrow morning", async () => {
+  installFetch({
+    weather: openMeteo({ start: "2026-12-16" }),
+    calendar: ics([
+      { summary: "Clare work", start: "2026-12-15T19:00:00", end: "2026-12-16T07:00:00" },
+      { summary: "Clare work", start: "2026-12-16T19:00:00", end: "2026-12-17T07:00:00" },
+      { summary: "Clare work christmas party", start: "2026-12-16T18:00:00", end: "2026-12-16T22:00:00" }
+    ])
+  });
+  const payload = await server.makePayload(new Date("2026-12-16T22:00:00Z")); // 5 PM
+  assert.equal(payload.clare_work.active, true);
+  assert.equal(payload.clare_work.event_time, "7:00 PM–7:00 AM");
+  assert.ok(!payload.calendar.events.some((e) => /^Clare work$/i.test(e.title)));
+});
+
+test("rundown after 8 PM includes tomorrow's what-to-wear", async () => {
+  const { payload } = await run("trip-eve-rundown");
+  assert.equal(payload.next_day.visible, true);
+  assert.ok(payload.next_day.info.some((line) => /Hat \+ mitts · Feels like -13° at 7 AM/.test(line)));
+});
