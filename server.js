@@ -1,14 +1,27 @@
 import http from "node:http";
+import fs from "node:fs";
+import crypto from "node:crypto";
+import { pathToFileURL } from "node:url";
 import ical from "node-ical";
+import {
+  TIMEZONE, pad2, localParts, isoDate, localDateString, addCalendarDays, dayOfYearIndex,
+  formatHour, formatDateTime, weekdayForDate, daysBetween
+} from "./lib/time.js";
+import { buildWear } from "./lib/wear.js";
+import { createAlertSource, alertsPayload } from "./lib/alerts.js";
+import { createSchoolBusSource, schoolBusPayload } from "./lib/schoolbus.js";
+import { sunPayload } from "./lib/sun.js";
+import { buildCountdowns, pickTheme, buildChores, isFirstSnow } from "./lib/extras.js";
+import { buildTravel, createDestinationWeather } from "./lib/trips.js";
+import { cachedSource, fetchWithTimeout } from "./lib/cache.js";
+
+const VERSION = JSON.parse(fs.readFileSync(new URL("./package.json", import.meta.url), "utf8")).version;
 
 const PORT = Number(process.env.PORT || 3000);
 
 const LATITUDE = 45.4215;
 const LONGITUDE = -75.6972;
-const TIMEZONE = "America/Toronto";
 
-const RAIN_PROBABILITY_THRESHOLD = 40;
-const RAIN_MM_THRESHOLD = 0.2;
 
 const WEATHER_CACHE_TTL_MS = 15 * 60 * 1000;
 const WEATHER_STALE_MAX_MS = 12 * 60 * 60 * 1000;
@@ -141,69 +154,10 @@ const ANIMAL_FACTS = [
   "The tiny bones in a cat's ear help give it excellent balance and hearing."
 ];
 
-function pad2(value) {
-  return String(value).padStart(2, "0");
-}
-
-function localParts(date = new Date()) {
-  const formatter = new Intl.DateTimeFormat("en-CA", {
-    timeZone: TIMEZONE,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-    weekday: "long"
-  });
-
-  const parts = Object.fromEntries(
-    formatter
-      .formatToParts(date)
-      .filter((part) => part.type !== "literal")
-      .map((part) => [part.type, part.value])
-  );
-
-  return {
-    year: Number(parts.year),
-    month: Number(parts.month),
-    day: Number(parts.day),
-    hour: Number(parts.hour),
-    minute: Number(parts.minute),
-    weekday: parts.weekday
-  };
-}
-
-function isoDate(parts) {
-  return `${parts.year}-${pad2(parts.month)}-${pad2(parts.day)}`;
-}
-
-function addCalendarDays(dateString, numberOfDays) {
-  const [year, month, day] = dateString.split("-").map(Number);
-  const date = new Date(Date.UTC(year, month - 1, day + numberOfDays));
-  return [date.getUTCFullYear(), pad2(date.getUTCMonth() + 1), pad2(date.getUTCDate())].join("-");
-}
-
-function dayOfYearIndex(dateString) {
-  const [year, month, day] = dateString.split("-").map(Number);
-  const start = Date.UTC(year, 0, 1);
-  const current = Date.UTC(year, month - 1, day);
-  return Math.floor((current - start) / 86400000);
-}
-
 function roundTemperature(value) {
   if (value === null || value === undefined || Number.isNaN(Number(value))) return null;
   return Math.round(Number(value));
 }
-
-function formatHour(hour) {
-  const normalized = ((Number(hour) % 24) + 24) % 24;
-  if (normalized === 0) return "12 AM";
-  if (normalized === 12) return "12 PM";
-  if (normalized > 12) return `${normalized - 12} PM`;
-  return `${normalized} AM`;
-}
-
 
 function formatTodayDate(parts) {
   const date = new Date(Date.UTC(parts.year, parts.month - 1, parts.day, 12));
@@ -255,8 +209,18 @@ function weatherIcon(code) {
   return "○";
 }
 
-function isRainCode(code) {
-  return [51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82, 95, 96, 99].includes(Number(code));
+// Icon names for the SVG sprite in full.liquid (e-ink safe, no font glyphs).
+function weatherIconKey(code) {
+  const c = Number(code);
+  if (c === 0 || c === 1) return "clear";
+  if (c === 2) return "partly";
+  if (c === 3) return "cloud";
+  if (c === 45 || c === 48) return "fog";
+  if ([56, 57, 66, 67].includes(c)) return "ice";
+  if ([95, 96, 99].includes(c)) return "storm";
+  if ([51, 53, 55, 61, 63, 65, 80, 81, 82].includes(c)) return "rain";
+  if ([71, 73, 75, 77, 85, 86].includes(c)) return "snow";
+  return "cloud";
 }
 
 function hourlyRows(weather) {
@@ -300,31 +264,6 @@ function dailyRow(weather, targetDate) {
   };
 }
 
-function raincoatForecast(rows, date, startHour, endHour) {
-  const candidates = rows.filter((row) => row.date === date && row.hour >= startHour && row.hour <= endHour);
-  const rainy = candidates.filter((row) => {
-    const rainAmount = row.rain + row.showers;
-    return rainAmount >= RAIN_MM_THRESHOLD || (row.probability >= RAIN_PROBABILITY_THRESHOLD && isRainCode(row.code));
-  });
-
-  if (rainy.length === 0) {
-    return { needed: false, message: "No rain expected before 3 PM" };
-  }
-
-  const first = rainy[0];
-  let last = first;
-  for (let i = 1; i < rainy.length; i += 1) {
-    if (rainy[i].hour === last.hour + 1) last = rainy[i];
-    else break;
-  }
-
-  const timing = first.hour === last.hour
-    ? `around ${formatHour(first.hour)}`
-    : `${formatHour(first.hour)}–${formatHour(last.hour + 1)}`;
-
-  return { needed: true, message: `Rain likely ${timing}` };
-}
-
 function buildDisplayHours(rows, mode, today, tomorrow, currentHour, clareWorkActive = false) {
   let chosen = [];
 
@@ -344,6 +283,7 @@ function buildDisplayHours(rows, mode, today, tomorrow, currentHour, clareWorkAc
     temp: row.temp,
     pop: row.probability,
     icon: weatherIcon(row.code),
+    icon_key: weatherIconKey(row.code),
     condition: weatherDescription(row.code)
   }));
 }
@@ -355,12 +295,6 @@ function findMorningTemperature(rows, date) {
   if (seven) return seven.temp;
   if (eight) return eight.temp;
   return null;
-}
-
-function weekdayForDate(dateString) {
-  const [year, month, day] = dateString.split("-").map(Number);
-  const date = new Date(Date.UTC(year, month - 1, day, 12));
-  return new Intl.DateTimeFormat("en-CA", { weekday: "long", timeZone: "UTC" }).format(date);
 }
 
 function selectJoke(today) {
@@ -377,17 +311,6 @@ function selectAnimalFact(today) {
 function normalizeCalendarUrl(url) {
   if (!url) return "";
   return url.replace(/^webcal:/i, "https:");
-}
-
-function localDateString(date) {
-  const p = localParts(date);
-  return isoDate(p);
-}
-
-function formatDateTime(date) {
-  const p = localParts(date);
-  const h12 = p.hour === 0 ? 12 : p.hour > 12 ? p.hour - 12 : p.hour;
-  return `${h12}:${pad2(p.minute)} ${p.hour >= 12 ? "PM" : "AM"}`;
 }
 
 function eventLocalHour(date) {
@@ -462,19 +385,102 @@ function expandCalendarEvents(parsed, targetDate, sourceIndex) {
   return results;
 }
 
-async function fetchSingleCalendar(url, targetDate, sourceIndex) {
-  const normalized = normalizeCalendarUrl(url);
-  const response = await fetch(normalized, {
-    headers: { "User-Agent": "ottawa-trmnl-weather/6.0" }
-  });
+// One parsed copy of each calendar feed, shared by the per-day lists and the
+// upcoming-events scan (countdowns, birthdays, trips, flights and trains).
+const parsedCalendarCache = new Map();
 
-  if (!response.ok) {
-    throw new Error(`iCloud calendar ${sourceIndex + 1} returned HTTP ${response.status}`);
+async function loadParsedCalendar(url, sourceIndex) {
+  const cached = parsedCalendarCache.get(url);
+  if (cached && Date.now() - cached.fetchedAt < CALENDAR_CACHE_TTL_MS) return cached.parsed;
+  if (cached?.inFlight) return cached.inFlight;
+
+  const inFlight = (async () => {
+    const response = await fetchWithTimeout(normalizeCalendarUrl(url), {
+      headers: { "User-Agent": "ottawa-trmnl-weather" }
+    }, 20000);
+    if (!response.ok) {
+      throw new Error(`iCloud calendar ${sourceIndex + 1} returned HTTP ${response.status}`);
+    }
+    const parsed = ical.sync.parseICS(await response.text());
+    parsedCalendarCache.set(url, { parsed, fetchedAt: Date.now() });
+    return parsed;
+  })();
+
+  parsedCalendarCache.set(url, { ...(cached || {}), inFlight });
+  try {
+    return await inFlight;
+  } catch (error) {
+    if (cached?.parsed) {
+      parsedCalendarCache.set(url, { parsed: cached.parsed, fetchedAt: cached.fetchedAt });
+      console.error("Calendar refresh failed; using cached calendar:", error.message);
+      return cached.parsed;
+    }
+    parsedCalendarCache.delete(url);
+    throw error;
   }
+}
 
-  const text = await response.text();
-  const parsed = ical.sync.parseICS(text);
+async function fetchSingleCalendar(url, targetDate, sourceIndex) {
+  const parsed = await loadParsedCalendar(url, sourceIndex);
   return expandCalendarEvents(parsed, targetDate, sourceIndex);
+}
+
+// Events starting from today up to `days` ahead, one entry per occurrence:
+// { title, location, start, end, all_day, date, end_date }.
+function upcomingFromParsed(parsed, today, days) {
+  const [y, m, d] = today.split("-").map(Number);
+  const rangeStart = new Date(Date.UTC(y, m - 1, d - 1));
+  const rangeEnd = new Date(Date.UTC(y, m - 1, d + days + 1));
+  const last = addCalendarDays(today, days);
+  const results = [];
+
+  for (const component of Object.values(parsed || {})) {
+    if (!component || component.type !== "VEVENT") continue;
+    if (String(component.status || "").toUpperCase() === "CANCELLED") continue;
+    if (!(component.start instanceof Date) || Number.isNaN(component.start.getTime())) continue;
+    const duration = eventDurationMs(component);
+    const starts = component.rrule && typeof component.rrule.between === "function"
+      ? component.rrule.between(rangeStart, rangeEnd, true).map((o) => new Date(o))
+      : [component.start];
+
+    for (const start of starts) {
+      const allDay = isAllDayCalendarEvent(component);
+      const end = duration > 0 ? new Date(start.getTime() + duration) : null;
+      // All-day events are stored at UTC midnight; read their date in UTC.
+      const date = allDay ? start.toISOString().slice(0, 10) : localDateString(start);
+      const endDate = end ? (allDay ? new Date(end.getTime() - 1000).toISOString().slice(0, 10) : localDateString(end)) : date;
+      if (endDate < today || date > last) continue;
+      results.push({
+        title: String(component.summary || "").trim(),
+        location: String(component.location || "").trim(),
+        start,
+        end,
+        all_day: allDay,
+        date,
+        end_date: endDate
+      });
+    }
+  }
+  return results.sort((a, b) => a.start - b.start);
+}
+
+async function fetchUpcomingEvents(today, days = 60) {
+  if (ICLOUD_CALENDAR_URLS.length === 0) return [];
+  const settled = await Promise.allSettled(
+    ICLOUD_CALENDAR_URLS.map((url, index) => loadParsedCalendar(url, index))
+  );
+  const events = [];
+  const seen = new Set();
+  for (const result of settled) {
+    if (result.status !== "fulfilled") continue;
+    for (const event of upcomingFromParsed(result.value, today, days)) {
+      const key = `${event.title}|${event.start.toISOString()}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      events.push(event);
+    }
+  }
+  return events;
 }
 
 async function fetchCalendarsFromSource(targetDate) {
@@ -993,16 +999,121 @@ async function getWeather() {
   return { data, stale: false };
 }
 
-async function makePayload() {
-  const now = localParts();
+// ---------------------------------------------------------------------------
+// Optional sources. Each is cached and can never hold the screen up for long.
+
+const alertSource = createAlertSource({ latitude: LATITUDE, longitude: LONGITUDE });
+const schoolBusSource = createSchoolBusSource();
+const destinationWeather = createDestinationWeather({
+  describe: weatherDescription,
+  isBlocked: () => Date.now() < openMeteoBlockedUntil
+});
+
+// Daily snowfall history for the "first snow of the season" banner.
+const snowHistorySource = cachedSource({
+  name: "Snow history",
+  ttlMs: 6 * 60 * 60 * 1000,
+  timeoutMs: 3000,
+  load: async () => {
+    if (Date.now() < openMeteoBlockedUntil) throw new Error("Open-Meteo in 429 cooldown");
+    const params = new URLSearchParams({
+      latitude: String(LATITUDE),
+      longitude: String(LONGITUDE),
+      timezone: TIMEZONE,
+      daily: "snowfall_sum",
+      past_days: "92",
+      forecast_days: "1"
+    });
+    const response = await fetchWithTimeout(`https://api.open-meteo.com/v1/forecast?${params}`);
+    if (response.status === 429) openMeteoBlockedUntil = Date.now() + 30 * 60 * 1000;
+    if (!response.ok) throw new Error(`Snow history returned HTTP ${response.status}`);
+    return (await response.json())?.daily || null;
+  }
+});
+
+export function screenMode(now) {
+  const isWeekend = now.weekday === "Saturday" || now.weekday === "Sunday";
+  if (now.hour >= 18) return "evening";
+  if (now.hour >= 8 && now.hour < 9) return "calendar";
+  if (!isWeekend && now.hour >= 7 && now.hour < 8) return "school";
+  return "day";
+}
+
+function modeTitle(mode) {
+  return mode === "evening" ? "TOMORROW" : mode === "school" ? "SCHOOL MORNING" : "TODAY";
+}
+
+function rowsBetween(rows, date, startHour, endHour) {
+  return rows.filter((row) => row.date === date && row.hour >= startHour && row.hour <= endHour);
+}
+
+export function wearForMode(rows, mode, now, today, tomorrow, high) {
+  if (mode === "evening") {
+    return buildWear({
+      rows: rowsBetween(rows, tomorrow, 6, 15),
+      coldRows: rowsBetween(rows, tomorrow, 7, 9),
+      high,
+      dayWord: "TOMORROW"
+    });
+  }
+  if (now.hour >= 15) {
+    const wear = buildWear({ rows: rowsBetween(rows, today, now.hour, 21), high: null, dayWord: "TONIGHT" });
+    if (wear.title === "NO RAINCOAT NEEDED") wear.message = "No rain expected this evening";
+    return wear;
+  }
+  const start = Math.max(now.hour, 6);
+  return buildWear({
+    rows: rowsBetween(rows, today, start, 15),
+    coldRows: mode === "school" ? rowsBetween(rows, today, 7, 9) : rowsBetween(rows, today, start, 15),
+    high,
+    dayWord: "TODAY"
+  });
+}
+
+function legacyRaincoat(wear) {
+  // Older copies of the TRMNL markup only know `raincoat`; feed it the new banner.
+  return { needed: wear.level !== "ok", title: wear.title, message: wear.message };
+}
+
+// Footer strip: short facts in priority order, within what fits on one line.
+function stripItems({ stale, updated, sun, countdowns, chores, schoolBus, mode, trip = null }) {
+  const candidates = [];
+  if (stale) candidates.push("Weather from last good update");
+  if (trip?.active && (trip.phase === "away" || trip.phase === "return")) candidates.push([trip.headline, trip.phase === "away" ? trip.sub : ""].filter(Boolean).join(" · "));
+  if (mode === "school" && schoolBus.checked && !schoolBus.active) candidates.push(schoolBus.ok_message);
+  if (countdowns[0]) candidates.push(countdowns[0].text);
+  if (chores.visible) candidates.push(chores.text);
+  if (sun.visible) candidates.push(sun.text);
+  if (countdowns[1]) candidates.push(countdowns[1].text);
+
+  const budget = 118;
+  const items = [];
+  let used = 0;
+  for (const item of candidates.filter(Boolean)) {
+    const cost = item.length + (items.length ? 3 : 0);
+    if (used + cost > budget) continue;
+    items.push(item);
+    used += cost;
+  }
+  return { items, updated: `Updated ${updated}` };
+}
+
+export async function makePayload(nowDate = new Date()) {
+  const now = localParts(nowDate);
   const today = isoDate(now);
   const tomorrow = addCalendarDays(today, 1);
   const isWeekend = now.weekday === "Saturday" || now.weekday === "Sunday";
+  const mode = screenMode(now);
 
-  let mode = "day";
-  if (now.hour >= 18) mode = "evening";
-  else if (now.hour >= 8 && now.hour < 9) mode = "calendar";
-  else if (!isWeekend && now.hour >= 7 && now.hour < 8) mode = "school";
+  const busWindow = !isWeekend && now.hour >= 6 && now.hour < 10;
+
+  // Optional sources start right away, in parallel with the weather.
+  const alertsPromise = alertSource.get();
+  const busPromise = busWindow ? schoolBusSource.get() : Promise.resolve(null);
+  const upcomingPromise = fetchUpcomingEvents(today, 60).catch((error) => {
+    console.error("Upcoming calendar scan failed:", error.message);
+    return [];
+  });
 
   const weatherResult = await getWeather();
   const weather = weatherResult.data;
@@ -1041,16 +1152,11 @@ async function makePayload() {
     temp: roundTemperature(currentWeather.temperature_2m) ?? "--",
     feels: roundTemperature(currentWeather.apparent_temperature) ?? "--",
     condition: weatherDescription(currentWeather.weather_code),
-    icon: weatherIcon(currentWeather.weather_code)
+    icon: weatherIcon(currentWeather.weather_code),
+    icon_key: weatherIconKey(currentWeather.weather_code)
   };
 
-  let raincoat;
-  if (mode === "evening") {
-    raincoat = raincoatForecast(rows, tomorrow, 6, 15);
-  } else {
-    raincoat = raincoatForecast(rows, today, Math.max(now.hour, 6), 15);
-  }
-
+  const wear = wearForMode(rows, mode, now, today, tomorrow, focusDaily.high);
   const clareWork = buildClareWorkSummary(allCalendarEvents, rows, today, tomorrow, now.hour);
 
   // Next-day rundown (8 PM to midnight): what tomorrow holds and what the
@@ -1061,6 +1167,7 @@ async function makePayload() {
     const morningRow = nearestWeatherRow(rows, tomorrow, 7);
     const morningCondition = morningRow ? weatherDescription(morningRow.code) : (focusDaily.description || "Forecast unavailable");
     nextDayInfo.push(`Tomorrow morning: around ${morningTemp ?? "--"}° at 7–8 AM · ${morningCondition}`);
+    if (wear.level !== "ok") nextDayInfo.push(`${wear.title.charAt(0)}${wear.title.slice(1).toLowerCase()} · ${wear.message}`);
 
     const tonightShift = findClareWorkEvent(allCalendarEvents, today);
     const tonightWalk = clareWalkHomeLine(tonightShift, rows, "tomorrow");
@@ -1074,17 +1181,51 @@ async function makePayload() {
     }
   }
 
-  const payload = {
+  // Extras: trips, countdowns, themes, sun, chores.
+  const upcoming = await upcomingPromise;
+  const travel = buildTravel({ today, calendarEvents: upcoming });
+  const todaysEvents = upcoming.filter((e) => e.date <= today && e.end_date >= today);
+  const todaySnowCm = rows.filter((row) => row.date === today).reduce((sum, row) => sum + (row.snowfall || 0), 0);
+  const snowSeason = now.month >= 10 || now.month <= 4;
+  const snowHistory = snowSeason && todaySnowCm >= 1 ? await snowHistorySource.get() : null;
+  const firstSnow = isFirstSnow({ today, history: snowHistory, todaySnowCm });
+
+  const theme = pickTheme({ today, todaysEvents, trip: travel.trip, firstSnow, bigSnowCm: todaySnowCm });
+  let themeExtra = "";
+  if (travel.trip.active && (theme?.kind === "tropical" || theme?.kind === "trip" || travel.trip.phase === "away")) {
+    const dest = await destinationWeather(travel.trip.destination || travel.trip.name).catch(() => null);
+    if (dest && Number.isFinite(dest.temp)) themeExtra = `${dest.name} now: ${dest.temp}° · ${dest.condition}`;
+  }
+
+  const countdowns = buildCountdowns({
+    today,
+    upcomingEvents: upcoming,
+    trip: theme?.kind === "tropical" || theme?.kind === "trip" ? null : travel.trip,
+    keywords: String(process.env.COUNTDOWN_KEYWORDS || "").split(",").map((s) => s.trim()).filter(Boolean)
+  });
+  const sun = sunPayload(today, LATITUDE, LONGITUDE);
+  const chores = buildChores(today);
+
+  const alerts = alertsPayload(await alertsPromise, nowDate);
+  const schoolBus = schoolBusPayload(await busPromise);
+
+  const urgentLines = [];
+  if (alerts.active) urgentLines.push({ title: alerts.headline, detail: alerts.detail });
+  if (schoolBus.active) urgentLines.push({ title: schoolBus.headline, detail: schoolBus.lines.join(" · ") });
+
+  const showTravel = travel.has_legs && clareWork.active !== true;
+  const extraRows = [Boolean(theme), urgentLines.length > 0, showTravel, uberPayload().active].filter(Boolean).length;
+
+  const updated = formatGeneratedTime(now);
+
+  return {
     weather_ok: true,
     weather_source: weather?.provider || lastWeatherProvider || "unknown",
     stale: Boolean(weatherResult.stale),
     location: "Ottawa",
     timezone: TIMEZONE,
     mode,
-    mode_title:
-      mode === "evening" ? "TOMORROW" :
-      mode === "school" ? "SCHOOL MORNING" :
-      "TODAY",
+    mode_title: modeTitle(mode),
     date_label: `${now.weekday.toUpperCase()} · ${formatTodayDate(now).toUpperCase()}`,
     current,
     focus: {
@@ -1093,22 +1234,23 @@ async function makePayload() {
       low: focusDaily.low ?? "--",
       condition: focusDaily.description || "Forecast unavailable",
       icon: weatherIcon(focusDaily.code),
+      icon_key: weatherIconKey(focusDaily.code),
       morning_temp: findMorningTemperature(rows, mode === "evening" ? tomorrow : today) ?? "--"
     },
-    raincoat: {
-      needed: Boolean(raincoat && raincoat.needed),
-      title:
-        mode === "evening"
-          ? raincoat?.needed ? "RAINCOAT TOMORROW" : "NO RAINCOAT NEEDED"
-          : raincoat?.needed ? "RAINCOAT TODAY" : "NO RAINCOAT NEEDED",
-      message: raincoat?.message || "Rain forecast unavailable"
-    },
+    wear,
+    raincoat: legacyRaincoat(wear),
+    urgent: { active: urgentLines.length > 0, lines: urgentLines.slice(0, 2) },
+    alerts,
+    school_bus: schoolBus,
+    theme: theme ? { visible: true, ...theme, extra: themeExtra } : { visible: false, kind: "", title: "", sub: "", extra: "" },
+    travel: { visible: showTravel, legs: travel.legs, trip: travel.trip },
+    layout: { extra_rows: extraRows, compact: extraRows >= 1, tight: extraRows >= 2 },
     hours: buildDisplayHours(rows, mode, today, tomorrow, now.hour, Boolean(clareWork && clareWork.active)),
     calendar: {
       visible: morningCalendarWindow || lateRundownWindow,
       heading: lateRundownWindow ? "Tomorrow's calendar" : "Today's calendar",
       has_events: calendarResult.length > 0,
-      events: calendarResult,
+      events: extraRows >= 2 ? calendarResult.slice(0, 2) : calendarResult,
       empty_message: ICLOUD_CALENDAR_URLS.length > 0
         ? (lateRundownWindow
             ? "Nothing on these calendars tomorrow"
@@ -1120,30 +1262,32 @@ async function makePayload() {
       visible: lateRundownWindow,
       date: tomorrow,
       date_label: `${weekdayForDate(tomorrow).toUpperCase()} · ${tomorrow}`,
-      info: nextDayInfo
+      info: extraRows >= 2 ? nextDayInfo.slice(0, 2) : nextDayInfo.slice(0, 3)
     },
+    sun,
+    countdowns,
+    chores,
+    strip: stripItems({ stale: weatherResult.stale, updated, sun, countdowns, chores, schoolBus, mode, trip: travel.trip }),
     uber: uberPayload(),
     joke: selectJoke(today),
     animal_fact: selectAnimalFact(today),
     animal_fact_text: selectAnimalFact(today).text,
     animal_fact_of_day: selectAnimalFact(today).text,
-    updated: formatGeneratedTime(now),
+    updated,
     status_message: ""
   };
-
-  return payload;
 }
 
-function makeFallbackPayload(error) {
-  const now = localParts();
+export function makeFallbackPayload(error, nowDate = new Date()) {
+  const now = localParts(nowDate);
   const today = isoDate(now);
   const tomorrow = addCalendarDays(today, 1);
-  const isWeekend = now.weekday === "Saturday" || now.weekday === "Sunday";
-
-  let mode = "day";
-  if (now.hour >= 18) mode = "evening";
-  else if (now.hour >= 8 && now.hour < 9) mode = "calendar";
-  else if (!isWeekend && now.hour >= 7 && now.hour < 8) mode = "school";
+  const mode = screenMode(now);
+  const updated = formatGeneratedTime(now);
+  const sun = sunPayload(today, LATITUDE, LONGITUDE);
+  const chores = buildChores(today);
+  const countdowns = buildCountdowns({ today });
+  const wear = { level: "ok", icon_key: "alert", title: "WEATHER TEMPORARILY UNAVAILABLE", message: "Trying again automatically", rain_needed: false };
 
   return {
     weather_ok: false,
@@ -1152,22 +1296,26 @@ function makeFallbackPayload(error) {
     location: "Ottawa",
     timezone: TIMEZONE,
     mode,
-    mode_title: mode === "evening" ? "TOMORROW" : mode === "school" ? "SCHOOL MORNING" : "TODAY",
+    mode_title: modeTitle(mode),
     date_label: `${now.weekday.toUpperCase()} · ${formatTodayDate(now).toUpperCase()}`,
-    current: { temp: "--", feels: "--", condition: "Weather unavailable", icon: "!" },
+    current: { temp: "--", feels: "--", condition: "Weather unavailable", icon: "!", icon_key: "alert" },
     focus: {
       date: mode === "evening" ? tomorrow : today,
       high: "--",
       low: "--",
       condition: "Forecast unavailable",
       icon: "!",
+      icon_key: "alert",
       morning_temp: "--"
     },
-    raincoat: {
-      needed: false,
-      title: "WEATHER TEMPORARILY UNAVAILABLE",
-      message: "Trying again automatically"
-    },
+    wear,
+    raincoat: { needed: false, title: wear.title, message: wear.message },
+    urgent: { active: false, lines: [] },
+    alerts: { active: false, count: 0, items: [] },
+    school_bus: { checked: false, active: false, lines: [] },
+    theme: { visible: false, kind: "", title: "", sub: "", extra: "" },
+    travel: { visible: false, legs: [], trip: { active: false } },
+    layout: { extra_rows: 0, compact: false, tight: false },
     hours: [],
     calendar: {
       visible: mode === "calendar",
@@ -1178,12 +1326,16 @@ function makeFallbackPayload(error) {
     },
     clare_work: { active: false },
     next_day: { visible: false, date: tomorrow, date_label: "", info: [] },
+    sun,
+    countdowns,
+    chores,
+    strip: stripItems({ stale: false, updated, sun, countdowns, chores, schoolBus: { checked: false }, mode }),
     uber: uberPayload(),
     joke: selectJoke(today),
     animal_fact: selectAnimalFact(today),
     animal_fact_text: selectAnimalFact(today).text,
     animal_fact_of_day: selectAnimalFact(today).text,
-    updated: formatGeneratedTime(now),
+    updated,
     status_message: error?.message || "Weather service unavailable"
   };
 }
@@ -1201,6 +1353,8 @@ function sendJson(response, statusCode, object) {
 
 // Uber Eats delivery relay: an external watcher posts the live status of one
 // delivery to UBER_RELAY_PATH; /weather exposes it as `uber` while fresh.
+// When UBER_RELAY_TOKEN is set, posts must carry it in the X-Relay-Token header
+// (this repository is public, so the path alone is not a secret).
 const UBER_RELAY_PATH = "/uber-relay-7a36521892509790";
 let uberRelayState = null;
 function uberPayload() {
@@ -1209,28 +1363,46 @@ function uberPayload() {
   return { active: true, ...uberRelayState.data };
 }
 
-const server = http.createServer(async (request, response) => {
+function relayTokenOk(request) {
+  const expected = process.env.UBER_RELAY_TOKEN || "";
+  if (!expected) return true;
+  const given = String(request.headers["x-relay-token"] || "");
+  const a = Buffer.from(given);
+  const b = Buffer.from(expected);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+export const server = http.createServer(async (request, response) => {
   try {
-    const url = new URL(request.url, `http://${request.headers.host}`);
+    const url = new URL(request.url, `http://${request.headers.host || "localhost"}`);
 
     if (url.pathname === "/health") {
       sendJson(response, 200, {
         ok: true,
         service: "ottawa-trmnl-weather",
-        version: "8.0.0",
+        version: VERSION,
         calendar_feeds_configured: ICLOUD_CALENDAR_URLS.length,
         has_cached_weather: Boolean(weatherCache.data),
         weather_cache_age_seconds: weatherCache.data ? Math.round((Date.now() - weatherCache.fetchedAt) / 1000) : null,
         weather_refresh_in_flight: Boolean(weatherFetchInFlight),
         last_weather_error: lastWeatherError,
         last_weather_provider: lastWeatherProvider,
-        open_meteo_cooldown_seconds: Math.max(0, Math.round((openMeteoBlockedUntil - Date.now()) / 1000))
+        open_meteo_cooldown_seconds: Math.max(0, Math.round((openMeteoBlockedUntil - Date.now()) / 1000)),
+        alerts_source: alertSource.status(),
+        school_bus_source: schoolBusSource.status(),
+        trips_configured: Boolean(process.env.TRIPS || process.env.TRIPS_FILE),
+        chores_configured: Boolean(process.env.CHORES),
+        uber_relay_token_required: Boolean(process.env.UBER_RELAY_TOKEN)
       });
       return;
     }
 
     if (url.pathname === UBER_RELAY_PATH) {
       if (request.method === "POST") {
+        if (!relayTokenOk(request)) {
+          sendJson(response, 403, { error: "forbidden" });
+          return;
+        }
         let body = "";
         request.on("data", (chunk) => { body += chunk; if (body.length > 10000) request.destroy(); });
         request.on("end", () => {
@@ -1266,7 +1438,28 @@ const server = http.createServer(async (request, response) => {
   }
 });
 
-server.listen(PORT, () => {
-  console.log(`Ottawa TRMNL weather v8 running on port ${PORT}`);
-  startWeatherRefresh().catch(() => {});
-});
+// Test hooks: reset every cache between test cases.
+export function __resetForTests() {
+  weatherCache = { data: null, fetchedAt: 0 };
+  weatherFetchInFlight = null;
+  lastWeatherError = null;
+  lastWeatherProvider = null;
+  openMeteoBlockedUntil = 0;
+  calendarCache.clear();
+  calendarFetchInFlight.clear();
+  parsedCalendarCache.clear();
+  alertSource.reset();
+  schoolBusSource.reset();
+  snowHistorySource.reset();
+  uberRelayState = null;
+}
+
+export { hourlyRows, findClareWorkEvent, buildClareWorkSummary, weatherIconKey, displayCalendarEvents, upcomingFromParsed };
+
+const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
+if (isMain) {
+  server.listen(PORT, () => {
+    console.log(`Ottawa TRMNL weather v${VERSION} running on port ${PORT}`);
+    startWeatherRefresh().catch(() => {});
+  });
+}
