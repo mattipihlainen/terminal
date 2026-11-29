@@ -32,12 +32,19 @@ the household needs at a glance on its way out the door.
 - Calendar (7–10 AM and after 8 PM), Clare's work panel and walk-home weather,
   the tomorrow rundown, Uber Eats delivery strip, joke and animal fact of the day.
 
-## Configuration (environment)
+## Configuration
+
+Family settings (trips, birthdays, chores, school) normally live in the
+encrypted `private/config.json.age` (see `deploy/SETUP.md`). They use the same
+names as the environment settings below, and override them.
+
+### Environment
 
 | Variable | What it does |
 | --- | --- |
 | `ICLOUD_CALENDAR_URL`, `ICLOUD_CALENDAR_URL_2` | Private iCloud calendar feeds (`webcal://` is fine). |
 | `TRIPS` or `TRIPS_FILE` | Trips as JSON (see below). Keep trip details out of this public repo. |
+| `PRIVATE_CONFIG_FILE` | Where the decrypted private settings are read from. Defaults to `.private-config.json` next to `server.js`, which each deploy writes from `private/config.json.age`. |
 | `BIRTHDAYS` | `Sam=2018-05-14, Ann=09-03`: birthdays shown even when they are not in the calendar. With a year the banner says "Happy 8th birthday". A birthday replaces a holiday on the same day. |
 | `CHORES` | `Dishes=Ann,Ben; Feed the cat=Ben,Ann`: one name per chore, rotating daily. |
 | `SCHOOL_BUS_SCHOOLS` | Comma list of school names to watch on the OSTA page. |
@@ -73,11 +80,13 @@ titled like `Flight AC 1234 YOW → CUN`, `✈ Ottawa to Cancún` or
 - Production: the OVH apps box, systemd service `fc-terminal`, port 3106,
   working directory `/srv/apps/terminal`, env file `/etc/fc-apps/terminal.env`.
   It moved off Render on 2026-11-28; do not redeploy to Render.
-- Deploys are automatic: every push to `main` is tested and deployed by
-  GitHub Actions with a deploy-only key, with a health check and automatic
-  rollback. See `deploy/SETUP.md`. `server.js` needs the `lib/` folder.
-- `GET /weather` is the TRMNL polling URL; `GET /health` shows version and
-  the state of every data source.
+- Public address: `https://terminal.51-255-45-141.sslip.io` (Caddy → port 3106).
+- Deploys are automatic: the box checks `main` every 2 minutes and deploys
+  each new commit once GitHub's `test` check passes on it. Each deploy is
+  health-checked and rolled back automatically if it fails. See
+  `deploy/SETUP.md`. `server.js` needs the `lib/` folder.
+- `GET /weather` is the TRMNL polling URL. `GET /health` shows the version,
+  the state of every data source and the last deploy.
 
 ## TRMNL markup
 

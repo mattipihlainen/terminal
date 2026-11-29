@@ -1,0 +1,25 @@
+name: Test
+
+# The OVH apps box deploys main by itself: every 2 minutes it checks for a
+# new commit on main whose "test" check below has passed (see deploy/SETUP.md).
+# Keep the job name "test"; the box looks for that check by name.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test

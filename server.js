@@ -14,6 +14,7 @@ import { sunPayload } from "./lib/sun.js";
 import { buildCountdowns, pickTheme, buildChores, isFirstSnow, configuredBirthdays } from "./lib/extras.js";
 import { buildTravel, createDestinationWeather } from "./lib/trips.js";
 import { cachedSource, fetchWithTimeout } from "./lib/cache.js";
+import { settings, privateConfigStatus } from "./lib/private.js";
 
 const VERSION = JSON.parse(fs.readFileSync(new URL("./package.json", import.meta.url), "utf8")).version;
 
@@ -1099,6 +1100,7 @@ function stripItems({ stale, updated, sun, countdowns, chores, schoolBus, mode, 
 }
 
 export async function makePayload(nowDate = new Date()) {
+  const env = settings();
   const now = localParts(nowDate);
   const today = isoDate(now);
   const tomorrow = addCalendarDays(today, 1);
@@ -1186,11 +1188,11 @@ export async function makePayload(nowDate = new Date()) {
   // calendar already has on the same day).
   const calendarUpcoming = await upcomingPromise;
   const upcoming = [...calendarUpcoming];
-  for (const birthday of configuredBirthdays(today)) {
+  for (const birthday of configuredBirthdays(today, env)) {
     const dup = calendarUpcoming.some((e) => e.date === birthday.date && e.title.toLowerCase().includes(birthday.birthday.name.toLowerCase()) && /birthday/i.test(e.title));
     if (!dup) upcoming.push(birthday);
   }
-  const travel = buildTravel({ today, calendarEvents: upcoming });
+  const travel = buildTravel({ today, calendarEvents: upcoming, env });
   const todaysEvents = upcoming.filter((e) => e.date <= today && e.end_date >= today);
   const todaySnowCm = rows.filter((row) => row.date === today).reduce((sum, row) => sum + (row.snowfall || 0), 0);
   const snowSeason = now.month >= 10 || now.month <= 4;
@@ -1208,13 +1210,13 @@ export async function makePayload(nowDate = new Date()) {
     today,
     upcomingEvents: upcoming,
     trip: theme?.kind === "tropical" || theme?.kind === "trip" ? null : travel.trip,
-    keywords: String(process.env.COUNTDOWN_KEYWORDS || "").split(",").map((s) => s.trim()).filter(Boolean)
+    keywords: String(env.COUNTDOWN_KEYWORDS || "").split(",").map((s) => s.trim()).filter(Boolean)
   });
   const sun = sunPayload(today, LATITUDE, LONGITUDE);
-  const chores = buildChores(today);
+  const chores = buildChores(today, env);
 
   const alerts = alertsPayload(await alertsPromise, nowDate);
-  const schoolBus = schoolBusPayload(await busPromise);
+  const schoolBus = schoolBusPayload(await busPromise, env);
 
   const urgentLines = [];
   if (alerts.active) urgentLines.push({ title: alerts.headline, detail: alerts.detail });
@@ -1286,14 +1288,15 @@ export async function makePayload(nowDate = new Date()) {
 }
 
 export function makeFallbackPayload(error, nowDate = new Date()) {
+  const env = settings();
   const now = localParts(nowDate);
   const today = isoDate(now);
   const tomorrow = addCalendarDays(today, 1);
   const mode = screenMode(now);
   const updated = formatGeneratedTime(now);
   const sun = sunPayload(today, LATITUDE, LONGITUDE);
-  const chores = buildChores(today);
-  const countdowns = buildCountdowns({ today, upcomingEvents: configuredBirthdays(today) });
+  const chores = buildChores(today, env);
+  const countdowns = buildCountdowns({ today, upcomingEvents: configuredBirthdays(today, env) });
   const wear = { level: "ok", icon_key: "alert", title: "WEATHER TEMPORARILY UNAVAILABLE", message: "Trying again automatically", rain_needed: false };
 
   return {
@@ -1397,9 +1400,11 @@ export const server = http.createServer(async (request, response) => {
         open_meteo_cooldown_seconds: Math.max(0, Math.round((openMeteoBlockedUntil - Date.now()) / 1000)),
         alerts_source: alertSource.status(),
         school_bus_source: schoolBusSource.status(),
-        trips_configured: Boolean(process.env.TRIPS || process.env.TRIPS_FILE),
-        chores_configured: Boolean(process.env.CHORES),
-        birthdays_configured: configuredBirthdays("2000-01-01").length,
+        trips_configured: Boolean(settings().TRIPS || process.env.TRIPS_FILE),
+        chores_configured: Boolean(settings().CHORES),
+        birthdays_configured: configuredBirthdays("2000-01-01", settings()).length,
+        private_config: privateConfigStatus(),
+        deploy: deployInfo(),
         uber_relay_token_required: Boolean(process.env.UBER_RELAY_TOKEN)
       });
       return;
@@ -1445,6 +1450,30 @@ export const server = http.createServer(async (request, response) => {
     sendJson(response, 500, { error: "Weather service failed", detail: error.message });
   }
 });
+
+// Deploy state for /health, so deploys can be confirmed over HTTPS.
+function readText(file) {
+  try {
+    return fs.readFileSync(file, "utf8").trim();
+  } catch {
+    return null;
+  }
+}
+
+function deployInfo() {
+  const base = process.env.DEPLOY_BASE || "/srv/apps/terminal-deploy";
+  let last = null;
+  try {
+    last = JSON.parse(readText(`${base}/status.json`) || "null");
+  } catch {
+    last = null;
+  }
+  return {
+    release: readText(new URL("./.release", import.meta.url)) || null,
+    last,
+    private_recipient: readText(`${base}/private/recipient.txt`)
+  };
+}
 
 // Test hooks: reset every cache between test cases.
 export function __resetForTests() {

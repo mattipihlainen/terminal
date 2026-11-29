@@ -1,2 +1,4 @@
 node_modules/
 preview/
+.private-config.json
+private/config.json

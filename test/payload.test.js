@@ -167,3 +167,30 @@ test("private BIRTHDAYS show on the screen without the calendar", async () => {
     delete process.env.BIRTHDAYS;
   }
 });
+
+test("private settings file (decrypted on deploy) feeds trips, birthdays and chores", async () => {
+  const fsMod = await import("node:fs");
+  const os = await import("node:os");
+  const path = await import("node:path");
+  const file = path.join(fsMod.mkdtempSync(path.join(os.tmpdir(), "priv-")), ".private-config.json");
+  fsMod.writeFileSync(file, JSON.stringify({
+    TRIPS: [{ name: "Beach", start: "2026-12-02", end: "2026-12-09", destination: "Cancun",
+      legs: [{ type: "flight", number: "XX 9", from: "YOW", to: "CUN", depart: "2026-12-02T06:00", arrive: "2026-12-02T10:50" }] }],
+    BIRTHDAYS: "Kid W=2017-12-25",
+    CHORES: "Dishes=Ann,Ben",
+    NOT_ALLOWED: "ignored"
+  }));
+  process.env.PRIVATE_CONFIG_FILE = file;
+  try {
+    installFetch({ weather: openMeteo({ start: "2026-11-29" }) });
+    const p = await server.makePayload(new Date("2026-11-29T17:00:00Z"));
+    assert.equal(p.theme.title, "3 sleeps to Beach!");
+    assert.equal(p.travel.legs[0].label, "Flight XX 9 · YOW → CUN");
+    assert.ok(p.strip.items.includes("26 sleeps to Kid W's birthday"));
+    assert.equal(p.chores.visible, true);
+    const { privateConfigStatus } = await import("../lib/private.js");
+    assert.deepEqual(privateConfigStatus().keys, ["TRIPS", "BIRTHDAYS", "CHORES"]);
+  } finally {
+    delete process.env.PRIVATE_CONFIG_FILE;
+  }
+});
