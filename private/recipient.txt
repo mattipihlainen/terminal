@@ -1,0 +1,2 @@
+# Public age key of the OVH apps box (from /health). Safe to publish.
+age1fkv0jr08mcwe9dlltnvqz52c0mmrnsrge4msqxz90fwmt3wu0fws5937sx
