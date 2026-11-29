@@ -1,0 +1,156 @@
+#!/usr/bin/env bash
+# fc-terminal-deploy: the ONLY thing the GitHub Actions deploy key can run.
+#
+# Installed at /usr/local/bin/fc-terminal-deploy (root-owned) and wired to the
+# deploy key with   restrict,command="/usr/local/bin/fc-terminal-deploy"
+# in ~apps/.ssh/authorized_keys, so the key cannot get a shell or forward.
+# The requested action arrives in SSH_ORIGINAL_COMMAND:
+#
+#   deploy <40-char commit sha>   build that commit (must be on main), switch, restart, health-check
+#   rollback                      switch back to the previous release
+#   status                        print the live release and health
+#
+# Layout (all owned by the apps user):
+#   /srv/apps/terminal            -> /srv/apps/terminal-deploy/current (symlink, set up once)
+#   /srv/apps/terminal-deploy/current -> releases/<sha>
+#   /srv/apps/terminal-deploy/releases/<sha>   built releases (last 5 kept)
+#   /srv/apps/terminal-deploy/repo             clone of the public GitHub repo
+#
+# If the new release does not answer /health with its own version within
+# 40 seconds, the previous release is switched back in and restarted.
+
+set -euo pipefail
+umask 022
+
+BASE="${FC_DEPLOY_BASE:-/srv/apps/terminal-deploy}"
+SERVICE="${FC_DEPLOY_SERVICE:-fc-terminal}"
+PORT="${FC_DEPLOY_PORT:-3106}"
+RESTART_CMD="${FC_DEPLOY_RESTART:-sudo -n /usr/bin/systemctl restart $SERVICE}"
+KEEP=5
+
+REPO="$BASE/repo"
+RELEASES="$BASE/releases"
+CURRENT="$BASE/current"
+
+log() { printf '[fc-terminal-deploy] %s\n' "$*"; }
+fail() { log "ERROR: $*"; exit 1; }
+
+health_version() {
+  node -e '
+    const port = process.argv[1];
+    fetch(`http://127.0.0.1:${port}/health`, { signal: AbortSignal.timeout(4000) })
+      .then((r) => r.json())
+      .then((j) => { if (!j.ok) process.exit(1); console.log(j.version); })
+      .catch(() => process.exit(1));
+  ' "$PORT"
+}
+
+wait_for_version() {
+  local expected="$1" got=""
+  for _ in $(seq 1 20); do
+    got="$(health_version 2>/dev/null || true)"
+    if [ "$got" = "$expected" ]; then return 0; fi
+    sleep 2
+  done
+  log "health check: expected version $expected, got '${got:-no answer}'"
+  return 1
+}
+
+release_version() {
+  node -p "require(process.argv[1]).version" "$1/package.json"
+}
+
+switch_to() {
+  ln -sfn "$1" "$BASE/current.new"
+  mv -T "$BASE/current.new" "$CURRENT"
+}
+
+restart() {
+  log "restarting $SERVICE"
+  # Close the lock descriptor so nothing the restart starts can keep holding it.
+  $RESTART_CMD 9>&-
+}
+
+read -r VERB SHA EXTRA <<< "${SSH_ORIGINAL_COMMAND:-}" || true
+[ -z "${EXTRA:-}" ] || fail "unexpected arguments"
+
+exec 9>"$BASE/.lock"
+flock -w 300 9 || fail "another deploy is still running"
+
+case "${VERB:-}" in
+  status)
+    live="$(readlink "$CURRENT" || echo none)"
+    log "live release: $(basename "$live")"
+    log "health version: $(health_version || echo 'no answer')"
+    exit 0
+    ;;
+
+  rollback)
+    [ -f "$BASE/previous" ] || fail "no previous release recorded"
+    prev="$(cat "$BASE/previous")"
+    [ -d "$prev" ] || fail "previous release $prev is gone"
+    live="$(readlink "$CURRENT")"
+    switch_to "$prev"
+    echo "$live" > "$BASE/previous"
+    restart
+    wait_for_version "$(release_version "$prev")" || fail "rolled back, but health check failed"
+    log "rolled back to $(basename "$prev")"
+    exit 0
+    ;;
+
+  deploy)
+    [[ "${SHA:-}" =~ ^[0-9a-f]{40}$ ]] || fail "deploy needs a full 40-character commit sha"
+    ;;
+
+  *)
+    fail "usage: deploy <sha> | rollback | status"
+    ;;
+esac
+
+log "fetching main"
+git -C "$REPO" fetch --quiet origin main
+git -C "$REPO" cat-file -e "$SHA^{commit}" 2>/dev/null || fail "commit $SHA not found on GitHub"
+git -C "$REPO" merge-base --is-ancestor "$SHA" origin/main || fail "commit $SHA is not on main"
+
+dest="$RELEASES/$SHA"
+if [ ! -f "$dest/.ready" ]; then
+  log "building release $SHA"
+  rm -rf "$dest.tmp" "$dest"
+  mkdir -p "$dest.tmp"
+  git -C "$REPO" archive "$SHA" | tar -x -C "$dest.tmp"
+  (cd "$dest.tmp" && npm ci --omit=dev --no-audit --no-fund --loglevel=error)
+  touch "$dest.tmp/.ready"
+  mv "$dest.tmp" "$dest"
+else
+  log "release $SHA already built"
+fi
+
+expected="$(release_version "$dest")"
+live="$(readlink "$CURRENT" || true)"
+if [ "$live" = "$dest" ]; then
+  log "$SHA is already live; restarting anyway"
+else
+  old_previous="$(cat "$BASE/previous" 2>/dev/null || true)"
+  [ -n "$live" ] && echo "$live" > "$BASE/previous"
+  switch_to "$dest"
+fi
+
+restart
+if wait_for_version "$expected"; then
+  log "deployed $SHA (version $expected)"
+else
+  if [ -n "$live" ] && [ "$live" != "$dest" ] && [ -d "$live" ]; then
+    log "new release unhealthy; rolling back to $(basename "$live")"
+    switch_to "$live"
+    if [ -n "${old_previous:-}" ]; then echo "$old_previous" > "$BASE/previous"; else rm -f "$BASE/previous"; fi
+    restart
+    wait_for_version "$(release_version "$live")" || log "WARNING: previous release is not healthy either"
+  fi
+  fail "deploy of $SHA failed health check"
+fi
+
+# Keep the newest $KEEP releases plus whatever is live or previous.
+keep_prev="$(cat "$BASE/previous" 2>/dev/null || true)"
+ls -1dt "$RELEASES"/*/ 2>/dev/null | sed 's#/$##' | tail -n +"$((KEEP + 1))" | while read -r old; do
+  [ "$old" = "$dest" ] || [ "$old" = "$keep_prev" ] || rm -rf "$old"
+done
