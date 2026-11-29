@@ -129,10 +129,10 @@ test("extras: countdowns pick the nearest, sleeps wording", () => {
 test("extras: a trip countdown always makes the list", () => {
   const list = buildCountdowns({
     today: "2026-11-28",
-    trip: { active: true, phase: "countdown", days_to_go: 4, name: "Mexico" },
+    trip: { active: true, phase: "countdown", days_to_go: 4, name: "Florida" },
     upcomingEvents: [{ title: "Countdown: Hockey tournament", date: "2026-11-30" }]
   });
-  assert.deepEqual(list.map((c) => c.text), ["2 sleeps to Hockey tournament", "4 sleeps to Mexico"]);
+  assert.deepEqual(list.map((c) => c.text), ["2 sleeps to Hockey tournament", "4 sleeps to Florida"]);
 });
 
 test("extras: birthday names", () => {
@@ -148,7 +148,7 @@ test("extras: theme priority", () => {
   assert.equal(pickTheme({ today: "2026-12-24" }).kind, "christmas");
   assert.equal(pickTheme({ today: "2026-12-31" }).sub, "Last day of 2026 · countdown at midnight!");
   assert.equal(pickTheme({ today: "2026-10-31" }).kind, "halloween");
-  assert.equal(pickTheme({ today: "2026-11-29", trip: { active: true, theme: "tropical", headline: "3 sleeps to Mexico!", sub: "x" } }).kind, "tropical");
+  assert.equal(pickTheme({ today: "2026-11-29", trip: { active: true, theme: "tropical", headline: "3 sleeps to Florida!", sub: "x" } }).kind, "tropical");
   assert.equal(pickTheme({ today: "2027-06-25", todaysEvents: [{ title: "Last day of school" }] }).kind, "school");
   assert.equal(pickTheme({ today: "2026-11-20", firstSnow: true }).title, "First snow of the season!");
   assert.equal(pickTheme({ today: "2026-11-20" }), null);
@@ -178,27 +178,27 @@ test("extras: first snow needs real history", () => {
 });
 
 const TRIPS = JSON.stringify([{
-  name: "Mexico", start: "2026-12-02", end: "2026-12-09", destination: "Cancun",
-  legs: [{ type: "flight", number: "XX 1", from: "YOW", to: "CUN", depart: "2026-12-02T06:15", arrive: "2026-12-02T11:05" }]
+  name: "Florida", start: "2027-03-03", end: "2027-03-10", destination: "Miami",
+  legs: [{ type: "flight", number: "XX 1", from: "YOW", to: "MIA", depart: "2027-03-03T06:15", arrive: "2027-03-03T11:05" }]
 }]);
 
 test("trips: tropical theme for the last three days only", () => {
   const at = (today) => buildTravel({ today, env: { TRIPS } }).trip;
-  assert.equal(at("2026-11-28").theme, "");
-  assert.equal(at("2026-11-28").headline, "4 sleeps to Mexico!");
-  for (const day of ["2026-11-29", "2026-11-30", "2026-12-01"]) assert.equal(at(day).theme, "tropical", day);
-  assert.equal(at("2026-12-01").headline, "1 sleep to Mexico!");
-  assert.equal(at("2026-12-02").phase, "departure");
-  assert.equal(at("2026-12-05").phase, "away");
-  assert.equal(at("2026-12-05").sub, "home Wed Dec 9");
-  assert.equal(at("2026-12-09").phase, "return");
-  assert.equal(at("2026-12-10").active, false);
+  assert.equal(at("2027-02-27").theme, "");
+  assert.equal(at("2027-02-27").headline, "4 sleeps to Florida!");
+  for (const day of ["2027-02-28", "2027-03-01", "2027-03-02"]) assert.equal(at(day).theme, "tropical", day);
+  assert.equal(at("2027-03-02").headline, "1 sleep to Florida!");
+  assert.equal(at("2027-03-03").phase, "departure");
+  assert.equal(at("2027-03-06").phase, "away");
+  assert.equal(at("2027-03-06").sub, "home Wed Mar 10");
+  assert.equal(at("2027-03-10").phase, "return");
+  assert.equal(at("2027-03-11").active, false);
 });
 
 test("trips: legs show up to three days ahead", () => {
-  assert.equal(buildTravel({ today: "2026-11-28", env: { TRIPS } }).has_legs, false);
-  const travel = buildTravel({ today: "2026-11-29", env: { TRIPS } });
-  assert.deepEqual(travel.legs, [{ type: "flight", label: "Flight XX 1 · YOW → CUN", when: "Wed Dec 2 · 6:15 AM → 11:05 AM" }]);
+  assert.equal(buildTravel({ today: "2027-02-27", env: { TRIPS } }).has_legs, false);
+  const travel = buildTravel({ today: "2027-02-28", env: { TRIPS } });
+  assert.deepEqual(travel.legs, [{ type: "flight", label: "Flight XX 1 · YOW → MIA", when: "Wed Mar 3 · 6:15 AM → 11:05 AM" }]);
 });
 
 test("trips: bad config is ignored, not fatal", () => {
@@ -207,17 +207,17 @@ test("trips: bad config is ignored, not fatal", () => {
 
 test("trips: calendar flights and trains", () => {
   const ev = (title, start, end, extra = {}) => ({ title, location: "", start: new Date(start), end: new Date(end), all_day: false, ...extra });
-  const flight = legFromCalendarEvent(ev("Flight AC 1234 YOW → CUN", "2026-12-02T11:15:00Z", "2026-12-02T16:05:00Z"));
+  const flight = legFromCalendarEvent(ev("Flight AC 1234 YOW → MIA", "2027-03-03T11:15:00Z", "2027-03-03T16:05:00Z"));
   assert.equal(flight.type, "flight");
   assert.equal(flight.number, "AC 1234");
   assert.equal(flight.from, "YOW");
-  assert.equal(flight.to, "CUN");
+  assert.equal(flight.to, "MIA");
   const train = legFromCalendarEvent(ev("VIA 45 Ottawa → Toronto", "2026-12-26T14:30:00Z", "2026-12-26T18:55:00Z"));
   assert.equal(train.type, "train");
   assert.equal(train.from, "Ottawa");
   assert.equal(train.to, "Toronto");
-  assert.equal(legFromCalendarEvent(ev("Meeting via Zoom", "2026-12-02T15:00:00Z", "2026-12-02T16:00:00Z")), null);
-  assert.equal(legFromCalendarEvent(ev("Training", "2026-12-02T15:00:00Z", "2026-12-02T16:00:00Z")), null);
+  assert.equal(legFromCalendarEvent(ev("Meeting via Zoom", "2027-03-03T15:00:00Z", "2027-03-03T16:00:00Z")), null);
+  assert.equal(legFromCalendarEvent(ev("Training", "2027-03-03T15:00:00Z", "2027-03-03T16:00:00Z")), null);
 });
 
 test("trips: a multi-day all-day calendar event is a trip", () => {
@@ -245,4 +245,15 @@ test("birthdays from private config: countdown wins over the holiday, banner has
   assert.equal(theme.sub, "Have the best day ever");
   assert.ok(!/Christmas/.test(JSON.stringify(theme)));
   assert.deepEqual(configuredBirthdays("2026-11-29", { BIRTHDAYS: "nonsense" }), []);
+});
+
+test("wear: strong UV means sunscreen, and joins the heat warning", () => {
+  const uvRows = [10, 11, 12, 13].map((h) => row(h, { feels: 27, uv: h === 12 ? 9.4 : 5 }));
+  const sun = buildWear({ rows: uvRows, high: 26 });
+  assert.equal(sun.title, "SUNSCREEN + HAT");
+  assert.match(sun.message, /UV 9 around 12 PM/);
+  const hot = buildWear({ rows: uvRows, high: 30 });
+  assert.equal(hot.title, "HOT — SUNSCREEN + WATER");
+  assert.match(hot.message, /High of 30° · UV 9 around 12 PM/);
+  assert.equal(buildWear({ rows: [row(12, { uv: 3 })] }).title, "NO RAINCOAT NEEDED");
 });

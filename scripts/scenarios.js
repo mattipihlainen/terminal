@@ -4,13 +4,13 @@
 import { openMeteo, ecAlerts, osta, ics } from "../test/fixtures.js";
 
 const SAMPLE_TRIP = JSON.stringify([{
-  name: "Mexico",
-  start: "2026-12-02",
-  end: "2026-12-09",
-  destination: "Cancun",
+  name: "Florida",
+  start: "2027-03-03",
+  end: "2027-03-10",
+  destination: "Miami",
   legs: [
-    { type: "flight", number: "XX 123", from: "YOW", to: "CUN", depart: "2026-12-02T06:00", arrive: "2026-12-02T10:30" },
-    { type: "flight", number: "XX 124", from: "CUN", to: "YOW", depart: "2026-12-09T12:00", arrive: "2026-12-09T16:45" }
+    { type: "flight", number: "XX 123", from: "YOW", to: "MIA", depart: "2027-03-03T06:00", arrive: "2027-03-03T10:30" },
+    { type: "flight", number: "XX 124", from: "MIA", to: "YOW", depart: "2027-03-10T12:00", arrive: "2027-03-10T16:45" }
   ]
 }]);
 
@@ -19,18 +19,18 @@ const CHORES = "Dishes=Kid A,Kid B; Feed the cat=Kid B,Kid A";
 export const scenarios = {
   // Sunday before the trip, mid-day: tropical banner + countdown.
   "tropical-countdown": () => ({
-    now: "2026-11-29T17:00:00Z",
+    now: "2027-02-28T17:00:00Z",
     env: { TRIPS: SAMPLE_TRIP, CHORES },
-    fetch: { weather: openMeteo({ start: "2026-11-29", hour: (d, h) => ({ temp: -4 + (h > 10 && h < 16 ? 3 : 0), feels: -10 }) }) }
+    fetch: { weather: openMeteo({ start: "2027-02-28", hour: (d, h) => ({ temp: -4 + (h > 10 && h < 16 ? 3 : 0), feels: -10 }) }) }
   }),
 
   // Tuesday evening, rundown window, the day before the early flight.
   "trip-eve-rundown": () => ({
-    now: "2026-12-02T02:30:00Z",
+    now: "2027-03-03T02:30:00Z",
     env: { TRIPS: SAMPLE_TRIP, CHORES },
     fetch: {
-      weather: openMeteo({ start: "2026-12-01", hour: (d, h) => ({ temp: -6, feels: -13 }) }),
-      calendar: ics([{ summary: "Pack the car", start: "2026-12-01T19:00:00", end: "2026-12-01T20:00:00" }])
+      weather: openMeteo({ start: "2027-03-02", hour: (d, h) => ({ temp: -6, feels: -13 }) }),
+      calendar: ics([{ summary: "Pack the car", start: "2027-03-02T19:00:00", end: "2027-03-02T20:00:00" }])
     }
   }),
 
@@ -92,6 +92,30 @@ export const scenarios = {
     now: "2027-10-31T21:00:00Z",
     env: {},
     fetch: { weather: openMeteo({ start: "2027-10-31", hour: () => ({ temp: 8, feels: 6 }) }) }
+  }),
+
+  // Travel mode: mid-trip, the screen shows the destination.
+  "travel-day3": () => ({
+    now: "2027-03-05T17:00:00Z",
+    env: { TRIPS: SAMPLE_TRIP, CHORES },
+    fetch: {
+      weather: openMeteo({ start: "2027-03-05", current: { temperature_2m: -8, apparent_temperature: -15, weather_code: 73 } }),
+      destForecast: openMeteo({
+        start: "2027-03-05",
+        current: { temperature_2m: 29, apparent_temperature: 32, weather_code: 1 },
+        hour: (d, h) => ({ temp: h > 9 && h < 17 ? 29 : 24, feels: h > 9 && h < 17 ? 32 : 25, code: h === 15 ? 80 : 1, pop: h === 15 ? 45 : 10, showers: h === 15 ? 0.6 : 0, uv: h >= 11 && h <= 14 ? 10 : 3 })
+      })
+    }
+  }),
+
+  // Last morning: still in Florida until the flight home at noon.
+  "travel-last-morning": () => ({
+    now: "2027-03-10T14:00:00Z",
+    env: { TRIPS: SAMPLE_TRIP },
+    fetch: {
+      weather: openMeteo({ start: "2027-03-10" }),
+      destForecast: openMeteo({ start: "2027-03-10", current: { temperature_2m: 27, apparent_temperature: 29, weather_code: 2 }, hour: () => ({ temp: 27, feels: 29, uv: 7 }) })
+    }
   }),
 
   // Plain day, nothing special.

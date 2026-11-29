@@ -5,14 +5,14 @@ import { pathToFileURL } from "node:url";
 import ical from "node-ical";
 import {
   TIMEZONE, pad2, localParts, isoDate, localDateString, addCalendarDays, dayOfYearIndex,
-  formatHour, formatDateTime, weekdayForDate, daysBetween
+  formatHour, formatDateTime, weekdayForDate, daysBetween, isValidTimeZone
 } from "./lib/time.js";
 import { buildWear } from "./lib/wear.js";
 import { createAlertSource, alertsPayload } from "./lib/alerts.js";
 import { createSchoolBusSource, schoolBusPayload } from "./lib/schoolbus.js";
 import { sunPayload } from "./lib/sun.js";
 import { buildCountdowns, pickTheme, buildChores, isFirstSnow, configuredBirthdays } from "./lib/extras.js";
-import { buildTravel, createDestinationWeather } from "./lib/trips.js";
+import { buildTravel, createDestinationWeather, createPlaceResolver, inTravelWindow } from "./lib/trips.js";
 import { cachedSource, fetchWithTimeout } from "./lib/cache.js";
 import { settings, privateConfigStatus } from "./lib/private.js";
 
@@ -243,6 +243,7 @@ function hourlyRows(weather) {
       snowfall: Number(weather.hourly.snowfall?.[i] || 0),
       wind: Number(weather.hourly.wind_speed_10m?.[i] || 0),
       gust: Number(weather.hourly.wind_gusts_10m?.[i] || 0),
+      uv: weather.hourly.uv_index ? Number(weather.hourly.uv_index[i]) : null,
       code: Number(weather.hourly.weather_code[i])
     });
   }
@@ -722,14 +723,14 @@ function buildClareWorkSummary(events, rows, today, tomorrow, nowHour) {
   };
 }
 
-function weatherRequestUrl() {
+function weatherRequestUrl(latitude = LATITUDE, longitude = LONGITUDE, timezone = TIMEZONE) {
   const params = new URLSearchParams({
-    latitude: String(LATITUDE),
-    longitude: String(LONGITUDE),
-    timezone: TIMEZONE,
+    latitude: String(latitude),
+    longitude: String(longitude),
+    timezone,
     forecast_days: "3",
     current: ["temperature_2m", "apparent_temperature", "weather_code", "precipitation", "rain", "showers"].join(","),
-    hourly: ["temperature_2m", "apparent_temperature", "precipitation_probability", "precipitation", "rain", "showers", "snowfall", "weather_code", "wind_speed_10m", "wind_gusts_10m"].join(","),
+    hourly: ["temperature_2m", "apparent_temperature", "precipitation_probability", "precipitation", "rain", "showers", "snowfall", "weather_code", "wind_speed_10m", "wind_gusts_10m", "uv_index"].join(","),
     daily: ["weather_code", "temperature_2m_max", "temperature_2m_min", "precipitation_probability_max"].join(",")
   });
 
@@ -1099,8 +1100,161 @@ function stripItems({ stale, updated, sun, countdowns, chores, schoolBus, mode, 
   return { items, updated: `Updated ${updated}` };
 }
 
+// ---------------------------------------------------------------------------
+// Travel mode: while the family is at a trip's destination, the whole screen
+// shows that place (its weather, local time and sunset) instead of Ottawa.
+
+const resolvePlace = createPlaceResolver();
+const destinationForecasts = new Map();
+
+async function destinationForecast(place) {
+  const key = `${place.latitude},${place.longitude},${place.timezone}`;
+  if (!destinationForecasts.has(key)) {
+    destinationForecasts.set(key, cachedSource({
+      name: `Forecast (${place.name})`,
+      ttlMs: WEATHER_CACHE_TTL_MS,
+      timeoutMs: 8000,
+      load: async () => {
+        if (Date.now() < openMeteoBlockedUntil) throw new Error("Open-Meteo in 429 cooldown");
+        const response = await fetchWithTimeout(weatherRequestUrl(place.latitude, place.longitude, place.timezone), {
+          headers: { "User-Agent": "ottawa-trmnl-weather", Accept: "application/json" }
+        });
+        if (response.status === 429) openMeteoBlockedUntil = Date.now() + 30 * 60 * 1000;
+        if (!response.ok) throw new Error(`Destination forecast returned HTTP ${response.status}`);
+        const data = await response.json();
+        if (!data?.current || !data?.hourly || !data?.daily) throw new Error("Destination forecast incomplete");
+        data.provider = "Open-Meteo";
+        return data;
+      }
+    }));
+  }
+  return await destinationForecasts.get(key).get();
+}
+
+// Returns the place and its forecast when travel mode applies now, else null.
+async function travelContext(nowDate, env) {
+  const travel = buildTravel({ today: isoDate(localParts(nowDate)), env });
+  const trip = travel.trip;
+  if (!trip.active || trip.phase === "countdown") return null;
+  const place = await resolvePlace(trip.destination || trip.name, trip.coords, trip.timezone).catch(() => null);
+  if (!place || !isValidTimeZone(place.timezone)) return null;
+  const local = localParts(nowDate, place.timezone);
+  if (!inTravelWindow(trip, { date: isoDate(local), hour: local.hour, minute: local.minute })) return null;
+  const forecast = await destinationForecast(place).catch(() => null);
+  if (!forecast) return null;
+  return { travel, place, forecast };
+}
+
+function shortDate(date) {
+  const [, m, d] = date.split("-").map(Number);
+  return `${weekdayForDate(date).slice(0, 3)} ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][m - 1]} ${d}`;
+}
+
+async function makeTravelPayload(nowDate, env, { travel, place, forecast }) {
+  const now = localParts(nowDate, place.timezone);
+  const today = isoDate(now);
+  const tomorrow = addCalendarDays(today, 1);
+  const mode = now.hour >= 18 ? "evening" : "day";
+  const trip = travel.trip;
+
+  const rows = hourlyRows(forecast);
+  const focusDate = mode === "evening" ? tomorrow : today;
+  const focusDaily = dailyRow(forecast, focusDate);
+  const cur = forecast.current || {};
+  const current = {
+    temp: roundTemperature(cur.temperature_2m) ?? "--",
+    feels: roundTemperature(cur.apparent_temperature) ?? "--",
+    condition: weatherDescription(cur.weather_code),
+    icon: weatherIcon(cur.weather_code),
+    icon_key: weatherIconKey(cur.weather_code)
+  };
+  const wear = wearForMode(rows, mode, now, today, tomorrow, focusDaily.high);
+
+  // A line about home, from the Ottawa cache (never waits long).
+  let homeLine = "";
+  try {
+    const home = await softTimeout(getWeather(), 3000);
+    const hc = home?.data?.current || {};
+    if (Number.isFinite(Number(hc.temperature_2m))) {
+      homeLine = `Ottawa now: ${roundTemperature(hc.temperature_2m)}° · ${weatherDescription(hc.weather_code)}`;
+    }
+  } catch {
+    homeLine = "";
+  }
+
+  const dayNumber = daysBetween(trip.start, today) + 1;
+  const lastDay = today === trip.end;
+  const theme = {
+    visible: true,
+    kind: trip.warm ? "tropical" : "trip",
+    title: lastDay ? `Last day in ${trip.name}` : `Day ${dayNumber} of ${trip.trip_days} in ${trip.name}`,
+    sub: lastDay ? "Flying home today" : `Home ${shortDate(trip.end)}`,
+    extra: homeLine
+  };
+
+  const sun = sunPayload(today, place.latitude, place.longitude, place.timezone);
+  const countdowns = buildCountdowns({ today, upcomingEvents: configuredBirthdays(today, env) });
+  const showTravel = travel.has_legs;
+  const extraRows = 1 + (showTravel ? 1 : 0);
+  const updated = formatGeneratedTime(now);
+
+  return {
+    weather_ok: true,
+    weather_source: forecast.provider || "Open-Meteo",
+    stale: false,
+    location: place.name,
+    timezone: place.timezone,
+    travel_mode: { active: true, place: place.name, timezone: place.timezone },
+    mode,
+    mode_title: modeTitle(mode),
+    date_label: `${now.weekday.toUpperCase()} · ${formatTodayDate(now).toUpperCase()}`,
+    current,
+    focus: {
+      date: focusDate,
+      high: focusDaily.high ?? "--",
+      low: focusDaily.low ?? "--",
+      condition: focusDaily.description || "Forecast unavailable",
+      icon: weatherIcon(focusDaily.code),
+      icon_key: weatherIconKey(focusDaily.code),
+      morning_temp: findMorningTemperature(rows, focusDate) ?? "--"
+    },
+    wear,
+    raincoat: legacyRaincoat(wear),
+    urgent: { active: false, lines: [] },
+    alerts: { active: false, count: 0, items: [] },
+    school_bus: { checked: false, active: false, lines: [] },
+    theme,
+    travel: { visible: showTravel, legs: travel.legs, trip },
+    layout: { extra_rows: extraRows, compact: true, tight: extraRows >= 2 },
+    hours: buildDisplayHours(rows, mode, today, tomorrow, now.hour),
+    calendar: { visible: false, heading: "", has_events: false, events: [], empty_message: "" },
+    clare_work: { active: false },
+    next_day: { visible: false, date: tomorrow, date_label: "", info: [] },
+    sun,
+    countdowns,
+    chores: { visible: false, items: [], text: "" },
+    strip: stripItems({ stale: false, updated, sun, countdowns, chores: { visible: false }, schoolBus: { checked: false }, mode }),
+    uber: uberPayload(),
+    joke: selectJoke(today),
+    animal_fact: selectAnimalFact(today),
+    animal_fact_text: selectAnimalFact(today).text,
+    animal_fact_of_day: selectAnimalFact(today).text,
+    updated,
+    status_message: ""
+  };
+}
+
 export async function makePayload(nowDate = new Date()) {
   const env = settings();
+  const away = await travelContext(nowDate, env).catch((error) => {
+    console.error("Travel mode check failed:", error.message);
+    return null;
+  });
+  if (away) return makeTravelPayload(nowDate, env, away);
+  return makeHomePayload(nowDate, env);
+}
+
+async function makeHomePayload(nowDate, env) {
   const now = localParts(nowDate);
   const today = isoDate(now);
   const tomorrow = addCalendarDays(today, 1);
@@ -1233,6 +1387,7 @@ export async function makePayload(nowDate = new Date()) {
     stale: Boolean(weatherResult.stale),
     location: "Ottawa",
     timezone: TIMEZONE,
+    travel_mode: { active: false },
     mode,
     mode_title: modeTitle(mode),
     date_label: `${now.weekday.toUpperCase()} · ${formatTodayDate(now).toUpperCase()}`,
@@ -1485,6 +1640,7 @@ export function __resetForTests() {
   calendarCache.clear();
   calendarFetchInFlight.clear();
   parsedCalendarCache.clear();
+  destinationForecasts.clear();
   alertSource.reset();
   schoolBusSource.reset();
   snowHistorySource.reset();

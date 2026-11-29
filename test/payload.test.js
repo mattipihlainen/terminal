@@ -63,13 +63,13 @@ test("every scenario renders and keeps the old fields", async () => {
 test("tropical countdown: banner, destination weather, flight leg", async () => {
   const { payload, html } = await run("tropical-countdown");
   assert.equal(payload.theme.kind, "tropical");
-  assert.equal(payload.theme.title, "3 sleeps to Mexico!");
-  assert.equal(payload.theme.extra, "Cancún now: 29° · Clear");
+  assert.equal(payload.theme.title, "3 sleeps to Florida!");
+  assert.equal(payload.theme.extra, "Miami now: 29° · Clear");
   assert.equal(payload.travel.visible, true);
-  assert.match(payload.travel.legs[0].label, /YOW → CUN/);
+  assert.match(payload.travel.legs[0].label, /YOW → MIA/);
   assert.ok(html.includes("#th-tropical"));
   // The trip is in the banner, so the footer counts down to something else.
-  assert.ok(!payload.countdowns.some((c) => /Mexico/.test(c.text)));
+  assert.ok(!payload.countdowns.some((c) => /Florida/.test(c.text)));
 });
 
 test("storm morning: warning and bus cancellation in the urgent bar", async () => {
@@ -174,23 +174,92 @@ test("private settings file (decrypted on deploy) feeds trips, birthdays and cho
   const path = await import("node:path");
   const file = path.join(fsMod.mkdtempSync(path.join(os.tmpdir(), "priv-")), ".private-config.json");
   fsMod.writeFileSync(file, JSON.stringify({
-    TRIPS: [{ name: "Beach", start: "2026-12-02", end: "2026-12-09", destination: "Cancun",
-      legs: [{ type: "flight", number: "XX 9", from: "YOW", to: "CUN", depart: "2026-12-02T06:00", arrive: "2026-12-02T10:50" }] }],
+    TRIPS: [{ name: "Beach", start: "2026-12-01", end: "2026-12-05", destination: "Miami",
+      legs: [{ type: "flight", number: "XX 9", from: "YOW", to: "MIA", depart: "2026-12-01T06:00", arrive: "2026-12-01T10:05" }] }],
     BIRTHDAYS: "Kid W=2017-12-25",
     CHORES: "Dishes=Ann,Ben",
     NOT_ALLOWED: "ignored"
   }));
   process.env.PRIVATE_CONFIG_FILE = file;
   try {
-    installFetch({ weather: openMeteo({ start: "2026-11-29" }) });
-    const p = await server.makePayload(new Date("2026-11-29T17:00:00Z"));
+    installFetch({ weather: openMeteo({ start: "2026-11-28" }) });
+    const p = await server.makePayload(new Date("2026-11-28T17:00:00Z"));
     assert.equal(p.theme.title, "3 sleeps to Beach!");
-    assert.equal(p.travel.legs[0].label, "Flight XX 9 · YOW → CUN");
-    assert.ok(p.strip.items.includes("26 sleeps to Kid W's birthday"));
+    assert.equal(p.travel.legs[0].label, "Flight XX 9 · YOW → MIA");
+    assert.ok(p.strip.items.includes("27 sleeps to Kid W's birthday"));
     assert.equal(p.chores.visible, true);
     const { privateConfigStatus } = await import("../lib/private.js");
     assert.deepEqual(privateConfigStatus().keys, ["TRIPS", "BIRTHDAYS", "CHORES"]);
   } finally {
     delete process.env.PRIVATE_CONFIG_FILE;
+  }
+});
+
+
+test("travel mode: mid-trip the whole screen is the destination", async () => {
+  const { payload, html } = await run("travel-day3");
+  assert.equal(payload.travel_mode.active, true);
+  assert.equal(payload.location, "Miami");
+  assert.equal(payload.timezone, "America/New_York");
+  assert.equal(payload.current.temp, 29);
+  assert.equal(payload.theme.title, "Day 3 of 8 in Florida");
+  assert.equal(payload.theme.sub, "Home Wed Mar 10");
+  assert.equal(payload.theme.extra, "Ottawa now: -8° · Snow");
+  assert.equal(payload.wear.title, "HOT — SUNSCREEN + WATER");
+  assert.equal(payload.wear.message, "High of 29° · UV 10 around 12 PM · Passing shower around 3 PM");
+  assert.equal(payload.urgent.active, false);
+  assert.equal(payload.calendar.visible, false);
+  assert.equal(payload.updated, "12:00 PM");
+  assert.match(payload.strip.items.join(" "), /Sunset 6:2\d PM/);
+  assert.ok(html.includes("Miami · Now"));
+});
+
+test("travel mode: last morning shows the flight home, then switches back after takeoff", async () => {
+  const { payload } = await run("travel-last-morning");
+  assert.equal(payload.travel_mode.active, true);
+  assert.equal(payload.theme.title, "Last day in Florida");
+  assert.equal(payload.theme.sub, "Flying home today");
+  assert.equal(payload.travel.legs[0].label, "Flight XX 124 · MIA → YOW");
+
+  // 1 PM local: the noon flight has left, so the screen is Ottawa again.
+  const scenario = scenarios["travel-last-morning"]();
+  process.env.TRIPS = scenario.env.TRIPS;
+  try {
+    server.__resetForTests();
+    installFetch(scenario.fetch);
+    const after = await server.makePayload(new Date("2027-03-10T18:00:00Z"));
+    assert.equal(after.travel_mode.active, false);
+    assert.equal(after.location, "Ottawa");
+  } finally {
+    delete process.env.TRIPS;
+  }
+});
+
+test("travel mode: departure day stays home until the plane lands", async () => {
+  const scenario = scenarios["travel-day3"]();
+  process.env.TRIPS = scenario.env.TRIPS;
+  try {
+    for (const [instant, away] of [["2027-03-03T13:00:00Z", false], ["2027-03-03T16:00:00Z", true]]) {
+      server.__resetForTests();
+      installFetch({ ...scenario.fetch, weather: openMeteo({ start: "2027-03-03" }), destForecast: openMeteo({ start: "2027-03-03" }) });
+      const p = await server.makePayload(new Date(instant));
+      assert.equal(p.travel_mode.active, away, instant);
+    }
+  } finally {
+    delete process.env.TRIPS;
+  }
+});
+
+test("travel mode: if the destination forecast fails, the home screen still works", async () => {
+  const scenario = scenarios["travel-day3"]();
+  process.env.TRIPS = scenario.env.TRIPS;
+  try {
+    installFetch({ weather: scenario.fetch.weather, destForecast: null });
+    const p = await server.makePayload(new Date(scenario.now));
+    assert.equal(p.travel_mode.active, false);
+    assert.equal(p.location, "Ottawa");
+    assert.equal(p.weather_ok, true);
+  } finally {
+    delete process.env.TRIPS;
   }
 });

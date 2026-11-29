@@ -1,6 +1,6 @@
 {
   "name": "ottawa-trmnl-weather",
-  "version": "13.2.0",
+  "version": "13.3.0",
   "description": "Ottawa family screen for TRMNL: weather, what to wear, alerts, school buses, calendar, trips and fun extras",
   "main": "server.js",
   "type": "module",
