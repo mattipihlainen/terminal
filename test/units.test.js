@@ -230,3 +230,19 @@ test("trips: a multi-day all-day calendar event is a trip", () => {
   assert.equal(travel.trip.theme, "tropical");
   assert.equal(travel.trip.days_to_go, 2);
 });
+
+test("birthdays from private config: countdown wins over the holiday, banner has the age", async () => {
+  const { configuredBirthdays } = await import("../lib/extras.js");
+  const env = { BIRTHDAYS: "Kid W=2017-12-25, Kid G=07-14" };
+  const nov29 = configuredBirthdays("2026-11-29", env);
+  assert.deepEqual(nov29.map((e) => [e.title, e.date, e.birthday.age]), [["Kid W's birthday", "2026-12-25", 9], ["Kid G's birthday", "2027-07-14", null]]);
+  const countdowns = buildCountdowns({ today: "2026-11-29", upcomingEvents: nov29 });
+  assert.equal(countdowns[0].text, "26 sleeps to Kid W's birthday");
+  assert.ok(!countdowns.some((c) => /Christmas/.test(c.text)));
+  const theme = pickTheme({ today: "2026-12-25", todaysEvents: configuredBirthdays("2026-12-25", env).filter((e) => e.date === "2026-12-25") });
+  assert.equal(theme.kind, "birthday");
+  assert.equal(theme.title, "Happy 9th birthday, Kid W!");
+  assert.equal(theme.sub, "Have the best day ever");
+  assert.ok(!/Christmas/.test(JSON.stringify(theme)));
+  assert.deepEqual(configuredBirthdays("2026-11-29", { BIRTHDAYS: "nonsense" }), []);
+});

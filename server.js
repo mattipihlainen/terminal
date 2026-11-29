@@ -11,7 +11,7 @@ import { buildWear } from "./lib/wear.js";
 import { createAlertSource, alertsPayload } from "./lib/alerts.js";
 import { createSchoolBusSource, schoolBusPayload } from "./lib/schoolbus.js";
 import { sunPayload } from "./lib/sun.js";
-import { buildCountdowns, pickTheme, buildChores, isFirstSnow } from "./lib/extras.js";
+import { buildCountdowns, pickTheme, buildChores, isFirstSnow, configuredBirthdays } from "./lib/extras.js";
 import { buildTravel, createDestinationWeather } from "./lib/trips.js";
 import { cachedSource, fetchWithTimeout } from "./lib/cache.js";
 
@@ -1182,7 +1182,14 @@ export async function makePayload(nowDate = new Date()) {
   }
 
   // Extras: trips, countdowns, themes, sun, chores.
-  const upcoming = await upcomingPromise;
+  // Calendar events plus the private BIRTHDAYS list (skipping any birthday the
+  // calendar already has on the same day).
+  const calendarUpcoming = await upcomingPromise;
+  const upcoming = [...calendarUpcoming];
+  for (const birthday of configuredBirthdays(today)) {
+    const dup = calendarUpcoming.some((e) => e.date === birthday.date && e.title.toLowerCase().includes(birthday.birthday.name.toLowerCase()) && /birthday/i.test(e.title));
+    if (!dup) upcoming.push(birthday);
+  }
   const travel = buildTravel({ today, calendarEvents: upcoming });
   const todaysEvents = upcoming.filter((e) => e.date <= today && e.end_date >= today);
   const todaySnowCm = rows.filter((row) => row.date === today).reduce((sum, row) => sum + (row.snowfall || 0), 0);
@@ -1286,7 +1293,7 @@ export function makeFallbackPayload(error, nowDate = new Date()) {
   const updated = formatGeneratedTime(now);
   const sun = sunPayload(today, LATITUDE, LONGITUDE);
   const chores = buildChores(today);
-  const countdowns = buildCountdowns({ today });
+  const countdowns = buildCountdowns({ today, upcomingEvents: configuredBirthdays(today) });
   const wear = { level: "ok", icon_key: "alert", title: "WEATHER TEMPORARILY UNAVAILABLE", message: "Trying again automatically", rain_needed: false };
 
   return {
@@ -1392,6 +1399,7 @@ export const server = http.createServer(async (request, response) => {
         school_bus_source: schoolBusSource.status(),
         trips_configured: Boolean(process.env.TRIPS || process.env.TRIPS_FILE),
         chores_configured: Boolean(process.env.CHORES),
+        birthdays_configured: configuredBirthdays("2000-01-01").length,
         uber_relay_token_required: Boolean(process.env.UBER_RELAY_TOKEN)
       });
       return;
