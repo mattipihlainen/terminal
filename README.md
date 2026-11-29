@@ -21,6 +21,15 @@ the household needs at a glance on its way out the door.
   (tropical for warm places, with live weather at the destination), and
   flight/train details whenever one leaves within 3 days. The footer shows
   "Away in … · home …" while away.
+- **Travel mode**: while a trip is under way (from the outbound flight's
+  landing until the flight home leaves, or noon on the first and last days
+  when there are no flights), the whole screen shows the destination. That
+  means its weather, local time, sunset and what to wear (heat, UV,
+  showers), with "Day 3 of 8 in Florida" and Ottawa's current weather in the
+  banner. Ottawa-only parts (alerts, school buses, calendar, Clare's panel)
+  are hidden. The destination is looked up by name, or set with
+  `lat`/`lon`/`timezone` in the trip. If the destination forecast fails, the
+  normal Ottawa screen shows.
 - **Holidays and birthdays**: banners for Christmas Eve/Day, New Year's Eve/Day,
   Valentine's, Easter, Canada Day, Halloween (with the spider and pumpkins),
   birthdays from the calendar, the first and last day of school, the first
@@ -57,11 +66,11 @@ Trips JSON (times are local wall-clock times at each airport or station):
 
 ```json
 [{
-  "name": "Mexico", "start": "2026-12-02", "end": "2026-12-09",
-  "destination": "Cancun", "theme": "tropical",
+  "name": "Florida", "start": "2027-03-03", "end": "2027-03-10",
+  "destination": "Miami", "theme": "tropical",
   "legs": [
-    { "type": "flight", "number": "AC 1234", "from": "YOW", "to": "CUN",
-      "depart": "2026-12-02T06:15", "arrive": "2026-12-02T11:05" },
+    { "type": "flight", "number": "AC 1234", "from": "YOW", "to": "MIA",
+      "depart": "2027-03-03T06:15", "arrive": "2027-03-03T10:05" },
     { "type": "train", "number": "VIA 45", "from": "Ottawa", "to": "Toronto",
       "depart": "2027-03-12T09:30", "arrive": "2027-03-12T13:55" }
   ]
@@ -71,7 +80,7 @@ Trips JSON (times are local wall-clock times at each airport or station):
 `theme` is optional; warm destinations get the tropical banner automatically.
 
 Flights and trains can also just live in the iCloud calendar. Timed events
-titled like `Flight AC 1234 YOW → CUN`, `✈ Ottawa to Cancún` or
+titled like `Flight AC 1234 YOW → MIA`, `✈ Ottawa to Miami` or
 `VIA 45 Ottawa → Toronto` are picked up. A multi-day all-day event like
 `Florida trip 🌴` becomes a trip with a countdown.
 

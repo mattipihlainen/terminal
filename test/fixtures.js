@@ -8,7 +8,7 @@ export const CAL_URL = "https://calendar.test/family.ics";
 export function openMeteo({ start, days = 3, hour = () => ({}), current = {} }) {
   const hourly = {
     time: [], temperature_2m: [], apparent_temperature: [], precipitation_probability: [],
-    precipitation: [], rain: [], showers: [], snowfall: [], weather_code: [], wind_speed_10m: [], wind_gusts_10m: []
+    precipitation: [], rain: [], showers: [], snowfall: [], weather_code: [], wind_speed_10m: [], wind_gusts_10m: [], uv_index: []
   };
   const daily = { time: [], weather_code: [], temperature_2m_max: [], temperature_2m_min: [], precipitation_probability_max: [] };
 
@@ -17,7 +17,7 @@ export function openMeteo({ start, days = 3, hour = () => ({}), current = {} }) 
     const temps = [];
     let code = 2;
     for (let h = 0; h < 24; h += 1) {
-      const o = { temp: 2, feels: -2, code: 2, pop: 5, rain: 0, showers: 0, snowfall: 0, wind: 10, gust: 20, ...hour(date, h) };
+      const o = { temp: 2, feels: -2, code: 2, pop: 5, rain: 0, showers: 0, snowfall: 0, wind: 10, gust: 20, uv: 0, ...hour(date, h) };
       hourly.time.push(`${date}T${String(h).padStart(2, "0")}:00`);
       hourly.temperature_2m.push(o.temp);
       hourly.apparent_temperature.push(o.feels);
@@ -29,6 +29,7 @@ export function openMeteo({ start, days = 3, hour = () => ({}), current = {} }) 
       hourly.weather_code.push(o.code);
       hourly.wind_speed_10m.push(o.wind);
       hourly.wind_gusts_10m.push(o.gust);
+      hourly.uv_index.push(o.uv);
       temps.push(o.temp);
       if (o.code > code) code = o.code;
     }
@@ -76,7 +77,7 @@ function icsDate(value) {
   return value.replace(/[-:]/g, "");
 }
 
-// events: [{ summary, start: "2026-12-02T06:15:00" | "2026-12-02", end, rrule }]
+// events: [{ summary, start: "2027-03-03T06:15:00" | "2027-03-03", end, rrule }]
 export function ics(events = []) {
   const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//test//EN"];
   events.forEach((e, i) => {
@@ -99,7 +100,7 @@ function jsonResponse(body, status = 200) {
 }
 
 // Replace global fetch with a router over the known hosts.
-export function installFetch({ weather, alerts = ecAlerts([]), bus = osta(), calendar = ics([]), destination = { temp: 29, code: 0 }, calls = [] } = {}) {
+export function installFetch({ weather, alerts = ecAlerts([]), bus = osta(), calendar = ics([]), destination = { temp: 29, code: 0 }, destForecast = null, calls = [] } = {}) {
   globalThis.fetch = async (input, init = {}) => {
     const url = String(input);
     calls.push(url);
@@ -109,11 +110,14 @@ export function installFetch({ weather, alerts = ecAlerts([]), bus = osta(), cal
     if (url.startsWith("https://api.open-meteo.com/v1/forecast") && url.includes("timezone=auto")) {
       return jsonResponse({ current: { temperature_2m: destination.temp, weather_code: destination.code } });
     }
+    if (url.startsWith("https://api.open-meteo.com/v1/forecast") && url.includes("timezone=America%2FNew_York")) {
+      return destForecast ? jsonResponse(destForecast) : jsonResponse({ error: true }, 500);
+    }
     if (url.startsWith("https://api.open-meteo.com/v1/forecast")) {
       return weather ? jsonResponse(weather) : jsonResponse({ error: true }, 500);
     }
     if (url.startsWith("https://geocoding-api.open-meteo.com/")) {
-      return jsonResponse({ results: [{ name: "Cancún", latitude: 21.17, longitude: -86.85 }] });
+      return jsonResponse({ results: [{ name: "Miami", latitude: 25.77, longitude: -80.19, timezone: "America/New_York" }] });
     }
     if (url.startsWith("https://api.met.no/")) return jsonResponse({}, 503);
     if (url.startsWith("https://api.weather.gc.ca/")) return jsonResponse(alerts);
