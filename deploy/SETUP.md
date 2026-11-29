@@ -1,68 +1,69 @@
 # Automatic deploys to the OVH apps box
 
-Every push to `main` runs the tests in GitHub Actions and then deploys to
-`fc-terminal` on the OVH apps box. Nobody copies files by hand.
+After a one-time setup, every merge to `main` is tested and deployed to
+`fc-terminal` by GitHub Actions. That includes the family's private settings
+(trips, birthdays, chores), which travel encrypted. Claude can then make any
+change by opening and merging a pull request, with no shell on the box.
 
-## How it works
+## One-time setup (one command, three secrets)
 
-- `.github/workflows/deploy.yml` runs `npm test`, then connects as
-  `apps@<box>` with a **deploy-only SSH key** stored as a GitHub secret.
-- On the box, that key is locked in `~apps/.ssh/authorized_keys` with
-  `restrict,command="/usr/local/bin/fc-terminal-deploy"`. It cannot open a
-  shell, forward ports or run anything else.
-- `fc-terminal-deploy` only accepts `deploy <sha>`, `rollback` or `status`.
-  For a deploy it:
-  1. checks that the commit is on `main` of the public GitHub repo,
-  2. builds it in a fresh folder (`git archive`, then `npm ci --omit=dev`),
-  3. switches the `current` symlink and restarts `fc-terminal`,
-  4. waits for `/health` to report the new version, and switches back to
-     the previous release if it doesn't within 40 seconds.
-- The only root power `apps` gets is `sudo systemctl restart fc-terminal`.
-- Releases live in `/srv/apps/terminal-deploy/releases/<sha>` (the last 5 are
-  kept). `/srv/apps/terminal` becomes a symlink to the live one. The env file
-  `/etc/fc-apps/terminal.env` is not touched.
+On the box, as `ubuntu`:
 
-Manual runs: in the **Actions** tab, open "Test and deploy" and click **Run
-workflow**. Choose `deploy` (current main), `rollback` or `status`.
+```sh
+cd /tmp && rm -rf terminal-setup
+git clone https://github.com/mattipihlainen/terminal.git terminal-setup
+sudo bash terminal-setup/deploy/install-deploy-access.sh
+```
 
-## One-time setup (about five minutes)
+The script installs `git`/`age` if missing and makes the box's private
+settings key and a deploy key. It locks everything down and deploys the
+current `main`. At the end it prints three values. Add each one in
+github.com/mattipihlainen/terminal → Settings → Secrets and variables →
+Actions → **New repository secret**:
 
-1. **Make the deploy key** somewhere other than the box, e.g. on a Mac:
+| Secret | Value |
+| --- | --- |
+| `DEPLOY_HOST` | the IP it prints |
+| `DEPLOY_KNOWN_HOSTS` | the `IP ssh-ed25519 AAAA…` line it prints |
+| `DEPLOY_SSH_KEY` | the private key block it prints (all lines, including BEGIN/END) |
 
-   ```sh
-   ssh-keygen -t ed25519 -N "" -C terminal-deploy -f terminal_deploy
-   ```
+The private deploy key is printed once and is not kept on the box. After
+pasting it into GitHub, clear the terminal.
 
-   This gives `terminal_deploy` (private) and `terminal_deploy.pub` (public).
+That is all. Tell Claude it's done.
 
-2. **On the box**, as `ubuntu`:
+## What the setup allows, and nothing more
 
-   ```sh
-   cd /tmp && rm -rf terminal-setup
-   git clone https://github.com/mattipihlainen/terminal.git terminal-setup
-   sudo bash terminal-setup/deploy/install-deploy-access.sh "$(cat terminal_deploy.pub)"
-   ```
+- The deploy key logs in as `apps` and can only run
+  `/usr/local/bin/fc-terminal-deploy` (`restrict,command=…`). It gets no
+  shell and no port forwarding.
+- That script accepts only `deploy <sha>` (a commit on `main`), `rollback`
+  and `status`.
+- `apps` gets one sudo rule: `systemctl restart fc-terminal`.
+- A deploy builds the commit in a fresh folder and decrypts the private
+  settings into it (mode 600). It then switches `/srv/apps/terminal` to it,
+  restarts, and checks `/health` for the new version. If the check fails, it
+  switches back to the previous release.
 
-   (Or paste the public key line in quotes instead of `$(cat ...)`.) The
-   script is safe to run again. It ends by printing the values for step 3.
+## Private settings
 
-3. **GitHub secrets**: in mattipihlainen/terminal, go to Settings → Secrets and
-   variables → Actions → New repository secret and add:
+- `private/config.json.age` in the repo is encrypted to the box's age key
+  (`/srv/apps/terminal-deploy/private/age.key`, which never leaves the box).
+  Only the box can read it. Anyone with the public recipient in
+  `private/recipient.txt` can write a new one.
+- To change trips, birthdays, chores or school settings: write the plain
+  JSON to the gitignored `private/config.json`, run `npm run private:lock`,
+  and commit only `private/config.json.age`. Merging deploys it.
+- The plain file is never committed. The repo holds only the encrypted copy.
 
-   | Secret | Value |
-   | --- | --- |
-   | `DEPLOY_HOST` | the box's IP, as printed |
-   | `DEPLOY_KNOWN_HOSTS` | the `IP ssh-ed25519 AAAA…` line, as printed |
-   | `DEPLOY_SSH_KEY` | the whole contents of the private `terminal_deploy` file |
+## Day to day
 
-   Then delete the private key file from the Mac. GitHub keeps the only copy.
-
-4. **Test it**: Actions → Test and deploy → Run workflow → `status`.
-
-Until the secrets exist, the workflow still runs the tests and skips the
-deploy with a warning.
+- Merge to `main` → tests → deploy → health check (or automatic rollback).
+- Actions → "Test and deploy" → **Run workflow** gives `deploy`, `rollback`
+  or `status`.
 
 ## Revoking
 
-Delete the `restrict,command=...terminal-deploy` line from
-`~apps/.ssh/authorized_keys` and remove the GitHub secrets.
+Delete the `restrict,command=…fc-terminal-deploy` line from
+`~apps/.ssh/authorized_keys` and remove the GitHub secrets. To stop private
+settings being readable, delete `/srv/apps/terminal-deploy/private/age.key`.

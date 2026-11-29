@@ -1,13 +1,14 @@
 {
   "name": "ottawa-trmnl-weather",
-  "version": "13.1.0",
+  "version": "13.2.0",
   "description": "Ottawa family screen for TRMNL: weather, what to wear, alerts, school buses, calendar, trips and fun extras",
   "main": "server.js",
   "type": "module",
   "scripts": {
     "start": "node server.js",
     "test": "node --test",
-    "preview": "node scripts/preview.mjs"
+    "preview": "node scripts/preview.mjs",
+    "private:lock": "bash scripts/lock-private.sh"
   },
   "dependencies": {
     "node-ical": "^0.22.1"

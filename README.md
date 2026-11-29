@@ -32,12 +32,19 @@ the household needs at a glance on its way out the door.
 - Calendar (7–10 AM and after 8 PM), Clare's work panel and walk-home weather,
   the tomorrow rundown, Uber Eats delivery strip, joke and animal fact of the day.
 
-## Configuration (environment)
+## Configuration
+
+Family settings (trips, birthdays, chores, school) normally live in the
+encrypted `private/config.json.age` (see `deploy/SETUP.md`). They use the same
+names as the environment settings below, and override them.
+
+### Environment
 
 | Variable | What it does |
 | --- | --- |
 | `ICLOUD_CALENDAR_URL`, `ICLOUD_CALENDAR_URL_2` | Private iCloud calendar feeds (`webcal://` is fine). |
 | `TRIPS` or `TRIPS_FILE` | Trips as JSON (see below). Keep trip details out of this public repo. |
+| `PRIVATE_CONFIG_FILE` | Where the decrypted private settings are read from. Defaults to `.private-config.json` next to `server.js`, which each deploy writes from `private/config.json.age`. |
 | `BIRTHDAYS` | `Sam=2018-05-14, Ann=09-03`: birthdays shown even when they are not in the calendar. With a year the banner says "Happy 8th birthday". A birthday replaces a holiday on the same day. |
 | `CHORES` | `Dishes=Ann,Ben; Feed the cat=Ben,Ann`: one name per chore, rotating daily. |
 | `SCHOOL_BUS_SCHOOLS` | Comma list of school names to watch on the OSTA page. |

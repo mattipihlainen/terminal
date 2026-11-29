@@ -15,6 +15,13 @@
 #   /srv/apps/terminal-deploy/current -> releases/<sha>
 #   /srv/apps/terminal-deploy/releases/<sha>   built releases (last 5 kept)
 #   /srv/apps/terminal-deploy/repo             clone of the public GitHub repo
+#   /srv/apps/terminal-deploy/private/age.key  the box's private age key (never leaves the box)
+#
+# Private family settings travel in the repo ENCRYPTED to that key
+# (private/config.json.age). Each release gets its own decrypted copy at
+# <release>/.private-config.json (mode 600), so a rollback also rolls back
+# the settings. `status` prints the box's PUBLIC age key ("recipient"),
+# which is all anyone needs to encrypt new settings for it.
 #
 # If the new release does not answer /health with its own version within
 # 40 seconds, the previous release is switched back in and restarted.
@@ -29,6 +36,7 @@ RESTART_CMD="${FC_DEPLOY_RESTART:-sudo -n /usr/bin/systemctl restart $SERVICE}"
 KEEP=5
 
 REPO="$BASE/repo"
+AGE_KEY="$BASE/private/age.key"
 RELEASES="$BASE/releases"
 CURRENT="$BASE/current"
 
@@ -82,6 +90,16 @@ case "${VERB:-}" in
     live="$(readlink "$CURRENT" || echo none)"
     log "live release: $(basename "$live")"
     log "health version: $(health_version || echo 'no answer')"
+    if [ -f "$AGE_KEY" ]; then
+      log "private settings recipient: $(age-keygen -y "$AGE_KEY")"
+    else
+      log "private settings recipient: none (no age key yet)"
+    fi
+    if [ -f "$live/.private-config.json" ]; then
+      log "private settings: present in live release"
+    else
+      log "private settings: none in live release"
+    fi
     exit 0
     ;;
 
@@ -119,6 +137,14 @@ if [ ! -f "$dest/.ready" ]; then
   mkdir -p "$dest.tmp"
   git -C "$REPO" archive "$SHA" | tar -x -C "$dest.tmp"
   (cd "$dest.tmp" && npm ci --omit=dev --no-audit --no-fund --loglevel=error)
+  if [ -f "$dest.tmp/private/config.json.age" ]; then
+    [ -f "$AGE_KEY" ] || fail "release has encrypted private settings but the box has no age key"
+    log "decrypting private settings"
+    ( umask 077 && age -d -i "$AGE_KEY" -o "$dest.tmp/.private-config.json" "$dest.tmp/private/config.json.age" ) \
+      || fail "could not decrypt private/config.json.age (encrypted for a different key?)"
+    node -e 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))' "$dest.tmp/.private-config.json" \
+      || fail "private settings are not valid JSON"
+  fi
   touch "$dest.tmp/.ready"
   mv "$dest.tmp" "$dest"
 else
