@@ -1404,6 +1404,7 @@ export const server = http.createServer(async (request, response) => {
         chores_configured: Boolean(settings().CHORES),
         birthdays_configured: configuredBirthdays("2000-01-01", settings()).length,
         private_config: privateConfigStatus(),
+        deploy: deployInfo(),
         uber_relay_token_required: Boolean(process.env.UBER_RELAY_TOKEN)
       });
       return;
@@ -1449,6 +1450,30 @@ export const server = http.createServer(async (request, response) => {
     sendJson(response, 500, { error: "Weather service failed", detail: error.message });
   }
 });
+
+// Deploy state for /health, so deploys can be confirmed over HTTPS.
+function readText(file) {
+  try {
+    return fs.readFileSync(file, "utf8").trim();
+  } catch {
+    return null;
+  }
+}
+
+function deployInfo() {
+  const base = process.env.DEPLOY_BASE || "/srv/apps/terminal-deploy";
+  let last = null;
+  try {
+    last = JSON.parse(readText(`${base}/status.json`) || "null");
+  } catch {
+    last = null;
+  }
+  return {
+    release: readText(new URL("./.release", import.meta.url)) || null,
+    last,
+    private_recipient: readText(`${base}/private/recipient.txt`)
+  };
+}
 
 // Test hooks: reset every cache between test cases.
 export function __resetForTests() {

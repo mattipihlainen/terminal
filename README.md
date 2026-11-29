@@ -80,11 +80,13 @@ titled like `Flight AC 1234 YOW → CUN`, `✈ Ottawa to Cancún` or
 - Production: the OVH apps box, systemd service `fc-terminal`, port 3106,
   working directory `/srv/apps/terminal`, env file `/etc/fc-apps/terminal.env`.
   It moved off Render on 2026-11-28; do not redeploy to Render.
-- Deploys are automatic: every push to `main` is tested and deployed by
-  GitHub Actions with a deploy-only key, with a health check and automatic
-  rollback. See `deploy/SETUP.md`. `server.js` needs the `lib/` folder.
-- `GET /weather` is the TRMNL polling URL; `GET /health` shows version and
-  the state of every data source.
+- Public address: `https://terminal.51-255-45-141.sslip.io` (Caddy → port 3106).
+- Deploys are automatic: the box checks `main` every 2 minutes and deploys
+  each new commit once GitHub's `test` check passes on it. Each deploy is
+  health-checked and rolled back automatically if it fails. See
+  `deploy/SETUP.md`. `server.js` needs the `lib/` folder.
+- `GET /weather` is the TRMNL polling URL. `GET /health` shows the version,
+  the state of every data source and the last deploy.
 
 ## TRMNL markup
 

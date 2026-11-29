@@ -1,13 +1,13 @@
 # Automatic deploys to the OVH apps box
 
-After a one-time setup, every merge to `main` is tested and deployed to
-`fc-terminal` by GitHub Actions. That includes the family's private settings
-(trips, birthdays, chores), which travel encrypted. Claude can then make any
-change by opening and merging a pull request, with no shell on the box.
+The box deploys the family TRMNL screen by itself. Every 2 minutes it checks
+`main` on GitHub. When `main` has a new commit whose **test** check has
+passed, the box builds it, switches to it, restarts `fc-terminal` and checks
+`/health`. If the check fails, it rolls back. So a change goes live by
+merging a pull request. Nothing pushes to the box, and there are no SSH keys
+or GitHub secrets.
 
-## One-time setup (one command, three secrets)
-
-On the box, as `ubuntu`:
+## One-time setup (one command, as `ubuntu`)
 
 ```sh
 cd /tmp && rm -rf terminal-setup
@@ -15,55 +15,49 @@ git clone https://github.com/mattipihlainen/terminal.git terminal-setup
 sudo bash terminal-setup/deploy/install-deploy-access.sh
 ```
 
-The script installs `git`/`age` if missing and makes the box's private
-settings key and a deploy key. It locks everything down and deploys the
-current `main`. At the end it prints three values. Add each one in
-github.com/mattipihlainen/terminal → Settings → Secrets and variables →
-Actions → **New repository secret**:
+It installs `git`/`age` if missing and moves `/srv/apps/terminal` into a
+release folder behind a symlink. It makes the box's private settings key,
+installs the deploy script, one sudo rule and the timer, and deploys the
+current `main`. It is safe to run again.
 
-| Secret | Value |
-| --- | --- |
-| `DEPLOY_HOST` | the IP it prints |
-| `DEPLOY_KNOWN_HOSTS` | the `IP ssh-ed25519 AAAA…` line it prints |
-| `DEPLOY_SSH_KEY` | the private key block it prints (all lines, including BEGIN/END) |
+## What the box can do, and nothing more
 
-The private deploy key is printed once and is not kept on the box. After
-pasting it into GitHub, clear the terminal.
-
-That is all. Tell Claude it's done.
-
-## What the setup allows, and nothing more
-
-- The deploy key logs in as `apps` and can only run
-  `/usr/local/bin/fc-terminal-deploy` (`restrict,command=…`). It gets no
-  shell and no port forwarding.
-- That script accepts only `deploy <sha>` (a commit on `main`), `rollback`
-  and `status`.
+- The timer runs `/usr/local/bin/fc-terminal-deploy auto` as `apps` every 2 minutes.
+- It deploys only commits on `main` of the public repo, and only after GitHub's
+  `test` check passed on that exact commit.
 - `apps` gets one sudo rule: `systemctl restart fc-terminal`.
-- A deploy builds the commit in a fresh folder and decrypts the private
-  settings into it (mode 600). It then switches `/srv/apps/terminal` to it,
-  restarts, and checks `/health` for the new version. If the check fails, it
-  switches back to the previous release.
+- A commit that fails the health check is rolled back and not tried again.
+  Merging a fix moves `main` and deploys that instead.
+- Each release is built in a fresh folder: `git archive`, `npm ci --omit=dev`,
+  and the private settings decrypted to mode 600. The env file
+  `/etc/fc-apps/terminal.env` is not touched.
+
+## Checking a deploy (no shell needed)
+
+`https://terminal.51-255-45-141.sslip.io/health` → `deploy`:
+
+- `release`: the commit that is live
+- `last`: the last deploy result (`deployed`, `failed`, `skipped`), with the
+  commit and time
+- `private_recipient`: the box's public age key, used to encrypt private settings
+
+On the box: `sudo -u apps fc-terminal-deploy status`, and
+`journalctl -u fc-terminal-autodeploy -n 50`.
 
 ## Private settings
 
 - `private/config.json.age` in the repo is encrypted to the box's age key
   (`/srv/apps/terminal-deploy/private/age.key`, which never leaves the box).
-  Only the box can read it. Anyone with the public recipient in
-  `private/recipient.txt` can write a new one.
-- To change trips, birthdays, chores or school settings: write the plain
-  JSON to the gitignored `private/config.json`, run `npm run private:lock`,
-  and commit only `private/config.json.age`. Merging deploys it.
-- The plain file is never committed. The repo holds only the encrypted copy.
+  Only the box can read it.
+- To change trips, birthdays, chores or school settings: put the public
+  recipient from `/health` in `private/recipient.txt`, and write the plain
+  JSON to the gitignored `private/config.json`. Then run
+  `npm run private:lock` and commit only the `.age` file. Merging deploys it.
 
-## Day to day
+## Manual control (on the box)
 
-- Merge to `main` → tests → deploy → health check (or automatic rollback).
-- Actions → "Test and deploy" → **Run workflow** gives `deploy`, `rollback`
-  or `status`.
-
-## Revoking
-
-Delete the `restrict,command=…fc-terminal-deploy` line from
-`~apps/.ssh/authorized_keys` and remove the GitHub secrets. To stop private
-settings being readable, delete `/srv/apps/terminal-deploy/private/age.key`.
+- Roll back: `sudo -u apps fc-terminal-deploy rollback`
+- Pause auto-deploys: `sudo systemctl disable --now fc-terminal-autodeploy.timer`
+- Remove everything: also delete `/etc/sudoers.d/fc-terminal-deploy` and
+  `/usr/local/bin/fc-terminal-deploy`. To keep the current release, replace
+  the `/srv/apps/terminal` symlink with a copy of its target.

@@ -1,30 +1,32 @@
 #!/usr/bin/env bash
-# fc-terminal-deploy: the ONLY thing the GitHub Actions deploy key can run.
+# fc-terminal-deploy: pull-based deploys for the family TRMNL screen.
 #
-# Installed at /usr/local/bin/fc-terminal-deploy (root-owned) and wired to the
-# deploy key with   restrict,command="/usr/local/bin/fc-terminal-deploy"
-# in ~apps/.ssh/authorized_keys, so the key cannot get a shell or forward.
-# The requested action arrives in SSH_ORIGINAL_COMMAND:
+# Installed at /usr/local/bin/fc-terminal-deploy (root-owned). Runs as the
+# apps user. Nothing pushes to the box: a systemd timer runs `auto` every
+# two minutes, and the box deploys main by itself once GitHub's tests pass.
 #
-#   deploy <40-char commit sha>   build that commit (must be on main), switch, restart, health-check
-#   rollback                      switch back to the previous release
-#   status                        print the live release and health
+#   fc-terminal-deploy auto          if main moved and its "test" check passed, deploy it
+#   fc-terminal-deploy deploy <sha>  build that commit (must be on main), switch, restart, health-check
+#   fc-terminal-deploy rollback      switch back to the previous release
+#   fc-terminal-deploy status        print the live release, health and deploy state
 #
 # Layout (all owned by the apps user):
-#   /srv/apps/terminal            -> /srv/apps/terminal-deploy/current (symlink, set up once)
+#   /srv/apps/terminal                -> /srv/apps/terminal-deploy/current (symlink, set up once)
 #   /srv/apps/terminal-deploy/current -> releases/<sha>
-#   /srv/apps/terminal-deploy/releases/<sha>   built releases (last 5 kept)
-#   /srv/apps/terminal-deploy/repo             clone of the public GitHub repo
-#   /srv/apps/terminal-deploy/private/age.key  the box's private age key (never leaves the box)
+#   /srv/apps/terminal-deploy/releases/<sha>     built releases (last 5 kept)
+#   /srv/apps/terminal-deploy/repo               clone of the public GitHub repo
+#   /srv/apps/terminal-deploy/status.json        last deploy result (shown on /health)
+#   /srv/apps/terminal-deploy/private/age.key    the box's private age key (never leaves the box)
+#   /srv/apps/terminal-deploy/private/recipient.txt  its public half (shown on /health)
 #
 # Private family settings travel in the repo ENCRYPTED to that key
 # (private/config.json.age). Each release gets its own decrypted copy at
 # <release>/.private-config.json (mode 600), so a rollback also rolls back
-# the settings. `status` prints the box's PUBLIC age key ("recipient"),
-# which is all anyone needs to encrypt new settings for it.
+# the settings.
 #
 # If the new release does not answer /health with its own version within
-# 40 seconds, the previous release is switched back in and restarted.
+# 40 seconds, the previous release is switched back in and restarted, and
+# that commit is not tried again automatically.
 
 set -euo pipefail
 umask 022
@@ -33,6 +35,9 @@ BASE="${FC_DEPLOY_BASE:-/srv/apps/terminal-deploy}"
 SERVICE="${FC_DEPLOY_SERVICE:-fc-terminal}"
 PORT="${FC_DEPLOY_PORT:-3106}"
 RESTART_CMD="${FC_DEPLOY_RESTART:-sudo -n /usr/bin/systemctl restart $SERVICE}"
+GITHUB_API="${FC_DEPLOY_GITHUB_API:-https://api.github.com}"
+GITHUB_REPO="${FC_DEPLOY_GITHUB_REPO:-mattipihlainen/terminal}"
+CHECK_NAME="${FC_DEPLOY_CHECK_NAME:-test}"
 KEEP=5
 
 REPO="$BASE/repo"
@@ -40,8 +45,47 @@ AGE_KEY="$BASE/private/age.key"
 RELEASES="$BASE/releases"
 CURRENT="$BASE/current"
 
+AUTO=0
 log() { printf '[fc-terminal-deploy] %s\n' "$*"; }
-fail() { log "ERROR: $*"; exit 1; }
+
+write_status() {
+  # write_status <result> <sha> <message>
+  local live_sha
+  live_sha="$(basename "$(readlink "$CURRENT" 2>/dev/null || echo none)")"
+  node -e '
+    const [file, result, sha, message, live] = process.argv.slice(1);
+    const out = { result, sha, message, live_sha: live, at: new Date().toISOString() };
+    require("fs").writeFileSync(file + ".tmp", JSON.stringify(out, null, 2));
+    require("fs").renameSync(file + ".tmp", file);
+  ' "$BASE/status.json" "$1" "$2" "$3" "$live_sha" || true
+}
+
+fail() {
+  log "ERROR: $*"
+  if [ "$AUTO" = 1 ] && [ -n "${SHA:-}" ]; then
+    echo "$SHA" > "$BASE/failed"
+    write_status failed "$SHA" "$*"
+  fi
+  exit 1
+}
+
+# success | pending | failure for GitHub's check run named $CHECK_NAME.
+ci_state() {
+  node -e '
+    const [api, repo, sha, name] = process.argv.slice(1);
+    fetch(`${api}/repos/${repo}/commits/${sha}/check-runs?per_page=100`, {
+      headers: { Accept: "application/vnd.github+json", "User-Agent": "fc-terminal-deploy" },
+      signal: AbortSignal.timeout(15000)
+    })
+      .then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
+      .then((j) => {
+        const runs = (j.check_runs || []).filter((c) => c.name === name);
+        if (runs.length === 0 || runs.some((c) => c.status !== "completed")) return console.log("pending");
+        console.log(runs.every((c) => c.conclusion === "success") ? "success" : "failure");
+      })
+      .catch((e) => { console.error(e.message); console.log("pending"); });
+  ' "$GITHUB_API" "$GITHUB_REPO" "$1" "$CHECK_NAME"
+}
 
 health_version() {
   node -e '
@@ -79,8 +123,9 @@ restart() {
   $RESTART_CMD 9>&-
 }
 
-read -r VERB SHA EXTRA <<< "${SSH_ORIGINAL_COMMAND:-}" || true
-[ -z "${EXTRA:-}" ] || fail "unexpected arguments"
+VERB="${1:-}"
+SHA="${2:-}"
+[ "$#" -le 2 ] || fail "unexpected arguments"
 
 exec 9>"$BASE/.lock"
 flock -w 300 9 || fail "another deploy is still running"
@@ -90,6 +135,7 @@ case "${VERB:-}" in
     live="$(readlink "$CURRENT" || echo none)"
     log "live release: $(basename "$live")"
     log "health version: $(health_version || echo 'no answer')"
+    [ -f "$BASE/status.json" ] && log "last deploy: $(tr -d '\n' < "$BASE/status.json")"
     if [ -f "$AGE_KEY" ]; then
       log "private settings recipient: $(age-keygen -y "$AGE_KEY")"
     else
@@ -113,6 +159,7 @@ case "${VERB:-}" in
     restart
     wait_for_version "$(release_version "$prev")" || fail "rolled back, but health check failed"
     log "rolled back to $(basename "$prev")"
+    write_status rolled_back "$(basename "$prev")" "manual rollback"
     exit 0
     ;;
 
@@ -120,8 +167,30 @@ case "${VERB:-}" in
     [[ "${SHA:-}" =~ ^[0-9a-f]{40}$ ]] || fail "deploy needs a full 40-character commit sha"
     ;;
 
+  auto)
+    SHA=""
+    git -C "$REPO" fetch --quiet origin main
+    main_sha="$(git -C "$REPO" rev-parse origin/main)"
+    live_sha="$(basename "$(readlink "$CURRENT" 2>/dev/null || echo none)")"
+    [ "$main_sha" = "$live_sha" ] && exit 0
+    [ "$(cat "$BASE/failed" 2>/dev/null || true)" = "$main_sha" ] && exit 0
+    state="$(ci_state "$main_sha")"
+    case "$state" in
+      pending) log "main $main_sha: waiting for the $CHECK_NAME check"; exit 0 ;;
+      failure)
+        log "main $main_sha: $CHECK_NAME check failed; not deploying"
+        echo "$main_sha" > "$BASE/failed"
+        write_status skipped "$main_sha" "GitHub $CHECK_NAME check failed"
+        exit 0
+        ;;
+    esac
+    AUTO=1
+    SHA="$main_sha"
+    log "main moved to $SHA and its $CHECK_NAME check passed"
+    ;;
+
   *)
-    fail "usage: deploy <sha> | rollback | status"
+    fail "usage: auto | deploy <sha> | rollback | status"
     ;;
 esac
 
@@ -145,6 +214,7 @@ if [ ! -f "$dest/.ready" ]; then
     node -e 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))' "$dest.tmp/.private-config.json" \
       || fail "private settings are not valid JSON"
   fi
+  echo "$SHA" > "$dest.tmp/.release"
   touch "$dest.tmp/.ready"
   mv "$dest.tmp" "$dest"
 else
@@ -164,6 +234,8 @@ fi
 restart
 if wait_for_version "$expected"; then
   log "deployed $SHA (version $expected)"
+  rm -f "$BASE/failed"
+  write_status deployed "$SHA" "version $expected is live"
 else
   if [ -n "$live" ] && [ "$live" != "$dest" ] && [ -d "$live" ]; then
     log "new release unhealthy; rolling back to $(basename "$live")"
