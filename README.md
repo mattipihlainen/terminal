@@ -72,9 +72,9 @@ titled like `Flight AC 1234 YOW → CUN`, `✈ Ottawa to Cancún` or
 - Production: the OVH apps box, systemd service `fc-terminal`, port 3106,
   working directory `/srv/apps/terminal`, env file `/etc/fc-apps/terminal.env`.
   It moved off Render on 2026-11-28; do not redeploy to Render.
-- Deploy the whole repository (`server.js`, `lib/`, `package.json`,
-  `package-lock.json`), then `npm ci --omit=dev` and restart `fc-terminal`.
-  `server.js` no longer runs on its own: it needs the `lib/` folder.
+- Deploys are automatic: every push to `main` is tested and deployed by
+  GitHub Actions with a deploy-only key, with a health check and automatic
+  rollback. See `deploy/SETUP.md`. `server.js` needs the `lib/` folder.
 - `GET /weather` is the TRMNL polling URL; `GET /health` shows version and
   the state of every data source.
 
