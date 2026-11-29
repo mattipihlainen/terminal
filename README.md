@@ -38,6 +38,7 @@ the household needs at a glance on its way out the door.
 | --- | --- |
 | `ICLOUD_CALENDAR_URL`, `ICLOUD_CALENDAR_URL_2` | Private iCloud calendar feeds (`webcal://` is fine). |
 | `TRIPS` or `TRIPS_FILE` | Trips as JSON (see below). Keep trip details out of this public repo. |
+| `BIRTHDAYS` | `Sam=2018-05-14, Ann=09-03`: birthdays shown even when they are not in the calendar. With a year the banner says "Happy 8th birthday". A birthday replaces a holiday on the same day. |
 | `CHORES` | `Dishes=Ann,Ben; Feed the cat=Ben,Ann`: one name per chore, rotating daily. |
 | `SCHOOL_BUS_SCHOOLS` | Comma list of school names to watch on the OSTA page. |
 | `SCHOOL_BUS_RUNS` | Comma list of bus route/run numbers to watch. |

@@ -151,3 +151,19 @@ test("rundown after 8 PM includes tomorrow's what-to-wear", async () => {
   assert.equal(payload.next_day.visible, true);
   assert.ok(payload.next_day.info.some((line) => /Hat \+ mitts · Feels like -13° at 7 AM/.test(line)));
 });
+
+test("private BIRTHDAYS show on the screen without the calendar", async () => {
+  process.env.BIRTHDAYS = "Kid W=2017-12-25";
+  try {
+    installFetch({ weather: openMeteo({ start: "2026-11-29" }) });
+    const before = await server.makePayload(new Date("2026-11-29T17:00:00Z"));
+    assert.ok(before.strip.items.includes("26 sleeps to Kid W's birthday"));
+    server.__resetForTests();
+    installFetch({ weather: openMeteo({ start: "2026-12-25" }) });
+    const day = await server.makePayload(new Date("2026-12-25T15:00:00Z"));
+    assert.equal(day.theme.title, "Happy 9th birthday, Kid W!");
+    assert.equal(day.theme.kind, "birthday");
+  } finally {
+    delete process.env.BIRTHDAYS;
+  }
+});
