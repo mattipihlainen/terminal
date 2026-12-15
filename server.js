@@ -1373,8 +1373,8 @@ async function makeHomePayload(nowDate, env) {
   const schoolBus = schoolBusPayload(await busPromise, env);
 
   const urgentLines = [];
-  if (alerts.active) urgentLines.push({ title: alerts.headline, detail: alerts.detail });
-  if (schoolBus.active) urgentLines.push({ title: schoolBus.headline, detail: schoolBus.lines.join(" · ") });
+  if (alerts.active) urgentLines.push({ title: alerts.headline, detail: alerts.detail, summary: alerts.summary || "" });
+  if (schoolBus.active) urgentLines.push({ title: schoolBus.headline, detail: schoolBus.lines.join(" · "), summary: "" });
 
   const showTravel = travel.has_legs && clareWork.active !== true;
   const extraRows = [Boolean(theme), urgentLines.length > 0, showTravel, uberPayload().active].filter(Boolean).length;

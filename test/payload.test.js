@@ -78,6 +78,8 @@ test("storm morning: warning and bus cancellation in the urgent bar", async () =
   assert.equal(payload.wear.title, "ICY — FREEZING RAIN");
   assert.equal(payload.urgent.lines.length, 2);
   assert.equal(payload.urgent.lines[0].title, "FREEZING RAIN WARNING");
+  assert.equal(payload.urgent.lines[0].summary, "Freezing rain is expected this morning · Ice buildup of 5 to 10 mm");
+  assert.ok(html.includes("Ice buildup of 5 to 10 mm"));
   assert.equal(payload.urgent.lines[1].title, "SCHOOL BUSES CANCELLED");
   assert.equal(payload.raincoat.title, "ICY — FREEZING RAIN");
   assert.ok(html.includes("wx-urgent"));

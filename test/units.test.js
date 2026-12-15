@@ -257,3 +257,24 @@ test("wear: strong UV means sunscreen, and joins the heat warning", () => {
   assert.match(hot.message, /High of 30° · UV 9 around 12 PM/);
   assert.equal(buildWear({ rows: [row(12, { uv: 3 })] }).title, "NO RAINCOAT NEEDED");
 });
+
+const EC_RAIN_TEXT = "Rain continuing through tonight.\n\nWhat:\nTotal rainfall amounts of 30 to 50 millimetres.\n\nWhen:\nContinuing through tonight.\n\nAdditional information:\nThe rain is expected to clear from west to east overnight.\n\nWater will likely pool on roads and in low-lying areas.";
+
+test("alerts: Environment Canada's text becomes a one-line summary", async () => {
+  const { summarizeAlertText } = await import("../lib/alerts.js");
+  assert.equal(summarizeAlertText(EC_RAIN_TEXT), "Rain continuing through tonight · Total rainfall amounts of 30 to 50 mm");
+  assert.equal(summarizeAlertText("What: Snowfall amounts of 15 to 25 centimetres. Winds gusting to 70 kilometres per hour."), "Snowfall amounts of 15 to 25 cm");
+  assert.equal(summarizeAlertText(""), "");
+  assert.ok(summarizeAlertText("x ".repeat(200)).length <= 130);
+});
+
+test("alerts: the Ottawa version of a shared alert is kept, with its summary", () => {
+  const now = new Date("2026-12-14T23:00:00Z");
+  const json = ecAlerts([
+    { name: "special weather statement", type: "statement", area: "Gatineau", text: "Gatineau text.\n\nWhat:\nSomething else." },
+    { name: "special weather statement", type: "statement", area: "Ottawa North - Kanata - Orléans", text: EC_RAIN_TEXT }
+  ]);
+  const payload = alertsPayload(json, now);
+  assert.equal(payload.count, 1);
+  assert.equal(payload.summary, "Rain continuing through tonight · Total rainfall amounts of 30 to 50 mm");
+});

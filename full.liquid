@@ -99,6 +99,7 @@
   .wx-urgent-line .wx-ic { width:20px; height:20px; margin-right:8px; flex:0 0 auto; }
   .wx-urgent-title { font-size:16px; font-weight:800; letter-spacing:.6px; margin-right:10px; }
   .wx-urgent-detail { font-size:13px; font-weight:700; overflow:hidden; text-overflow:ellipsis; }
+  .wx-urgent-summary { font-size:14px; line-height:17px; font-weight:700; padding-left:28px; margin-top:-2px; margin-bottom:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 
   .wx-travel { display:grid; grid-template-columns:1fr 1fr; column-gap:20px; border-bottom:2px solid #000; padding:6px 0; }
   .wx-leg { display:flex; align-items:center; min-width:0; }
@@ -165,6 +166,7 @@
       <span class="wx-urgent-title">{{ line.title }}</span>
       <span class="wx-urgent-detail">{{ line.detail }}</span>
     </div>
+    {% if line.summary and line.summary != "" %}<div class="wx-urgent-summary">{{ line.summary }}</div>{% endif %}
     {% endfor %}
   </div>
   {% endif %}

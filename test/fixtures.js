@@ -58,9 +58,10 @@ export function ecAlerts(list = []) {
         alert_name_en: a.name,
         status_en: a.status || "active",
         risk_colour_en: "orange",
-        feature_name_en: "Ottawa North - Kanata - Orléans",
+        feature_name_en: a.area || "Ottawa North - Kanata - Orléans",
         expiration_datetime: a.expires || "2099-01-01T00:00:00Z",
-        event_end_datetime: a.ends || "2099-01-01T00:00:00Z"
+        event_end_datetime: a.ends || "2099-01-01T00:00:00Z",
+        alert_text_en: a.text || ""
       }
     }))
   };
