@@ -44,8 +44,18 @@ export const scenarios = {
         current: { temperature_2m: -1, apparent_temperature: -7, weather_code: 67 },
         hour: (d, h) => (h >= 6 && h <= 11 ? { code: 67, pop: 90, rain: 1.2, temp: -1, feels: -8, gust: 55 } : { temp: -1, feels: -6 })
       }),
-      alerts: ecAlerts([{ name: "freezing rain warning", type: "warning", ends: "2026-12-14T23:00:00Z" }]),
+      alerts: ecAlerts([{ name: "freezing rain warning", type: "warning", ends: "2026-12-14T23:00:00Z", text: "Freezing rain is expected this morning.\n\nWhat:\nIce buildup of 5 to 10 millimetres.\n\nWhen:\nThis morning." }]),
       bus: osta({ general: ["All school transportation is cancelled today for all OCDSB and OCSB schools due to freezing rain."] })
+    }
+  }),
+
+  // Evening with a special weather statement (like the photo of 14 Dec).
+  "rain-statement-evening": () => ({
+    now: "2026-12-15T00:30:00Z",
+    env: { CHORES },
+    fetch: {
+      weather: openMeteo({ start: "2026-12-14", current: { temperature_2m: 8, apparent_temperature: 6, weather_code: 61 }, hour: (d, h) => ({ temp: 5, feels: 2, code: 3 }) }),
+      alerts: ecAlerts([{ name: "special weather statement", type: "statement", ends: "2026-12-15T11:00:00Z", text: "Rain continuing through tonight.\n\nWhat:\nTotal rainfall amounts of 30 to 50 millimetres.\n\nWhen:\nContinuing through tonight." }])
     }
   }),
 
