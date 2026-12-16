@@ -59,6 +59,20 @@ export const scenarios = {
     }
   }),
 
+  // Busy school morning: three calendar events (like the photo of 16 Dec).
+  "busy-school-morning": () => ({
+    now: "2026-12-16T12:53:00Z",
+    env: { CHORES },
+    fetch: {
+      weather: openMeteo({ start: "2026-12-16", current: { temperature_2m: 0, apparent_temperature: -5, weather_code: 3 }, hour: (d, h) => ({ temp: h < 10 ? 0 : -1, feels: -5, code: 3, pop: 6 }) }),
+      calendar: ics([
+        { summary: "Hair appointment", start: "2026-12-16T09:00:00", end: "2026-12-16T10:00:00" },
+        { summary: "Dinner with friends and kids", start: "2026-12-16T18:15:00", end: "2026-12-16T19:15:00" },
+        { summary: "Going out with a friend", start: "2026-12-16T19:45:00", end: "2026-12-16T20:45:00" }
+      ])
+    }
+  }),
+
   // Snowy cold school morning, calendar window.
   "snow-cold-calendar": () => ({
     now: "2026-12-15T12:30:00Z",

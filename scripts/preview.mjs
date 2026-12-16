@@ -72,7 +72,14 @@ if (wantPng) {
         if (r.height > 0 && r.bottom > frame.bottom + 0.5) out.push(`${el.className} bottom ${Math.round(r.bottom)}`);
       }
       const fun = document.querySelector(".wx-fun-row");
-      if (fun && fun.scrollHeight > fun.clientHeight + 2) out.push(`fun row clipped (${fun.scrollHeight} > ${fun.clientHeight})`);
+      if (fun && getComputedStyle(fun).display !== "none") {
+        // Content height of each column against the room the row has.
+        const room = fun.clientHeight;
+        const used = Math.max(...[...fun.children].map((c) => [...c.children].reduce((sum, el) => sum + el.getBoundingClientRect().height, 0)));
+        const spare = Math.round(room - used - 6);
+        if (spare < 0) out.push(`fun row clipped by ${-spare}px`);
+        else if (spare < 16) out.push(`fun row only ${spare}px spare`);
+      }
       return out;
     });
     await page.screenshot({ path: path.join(outDir, `${name}.png`) });
