@@ -543,13 +543,31 @@ async function fetchCalendars(targetDate) {
   }
 }
 
+// "9–10 AM", "6:15–7:15 PM", "11:30 AM–1 PM": short enough to keep each
+// event on one line of the two-column calendar.
+export function compactTimeRange(start, end) {
+  const valid = (d) => d instanceof Date && !Number.isNaN(d.getTime());
+  if (!valid(start)) return "";
+  const part = (d) => {
+    const p = localParts(d);
+    const h12 = p.hour === 0 ? 12 : p.hour > 12 ? p.hour - 12 : p.hour;
+    return { text: p.minute ? `${h12}:${pad2(p.minute)}` : `${h12}`, ampm: p.hour >= 12 ? "PM" : "AM" };
+  };
+  const a = part(start);
+  if (!valid(end)) return `${a.text} ${a.ampm}`;
+  const b = part(end);
+  return a.ampm === b.ampm ? `${a.text}–${b.text} ${b.ampm}` : `${a.text} ${a.ampm}–${b.text} ${b.ampm}`;
+}
+
 function displayCalendarEvents(events) {
   const filtered = events.filter((event) => !/CLARE\s+WORK/i.test(event.title || ""));
   const seen = new Set();
   const unique = [];
 
   for (const event of filtered) {
-    const displayTime = event.end_time ? `${event.time}–${event.end_time}` : event.time;
+    const displayTime = event.all_day
+      ? event.time
+      : (compactTimeRange(event.start, event.end) || (event.end_time ? `${event.time}–${event.end_time}` : event.time));
     const key = [
       String(event.title || "").trim().toLowerCase(),
       String(displayTime || "").trim().toLowerCase(),
@@ -1077,6 +1095,19 @@ function legacyRaincoat(wear) {
   return { needed: wear.level !== "ok", title: wear.title, message: wear.message };
 }
 
+// How much the screen has to fit. Calendar events sit two to a row; with
+// two or more rows (3+ events), or a calendar plus another extra row, the
+// layout tightens (no hourly icons, smaller joke) so nothing gets cut off.
+function layoutFor(extraRows, calendarEvents) {
+  const calendarRows = calendarEvents < 0 ? 0 : Math.max(1, Math.ceil(calendarEvents / 2));
+  return {
+    extra_rows: extraRows,
+    calendar_rows: calendarRows,
+    compact: extraRows >= 1 || calendarRows >= 1,
+    tight: extraRows >= 2 || calendarRows >= 2 || (calendarRows >= 1 && extraRows >= 1)
+  };
+}
+
 // Footer strip: short facts in priority order, within what fits on one line.
 function stripItems({ stale, updated, sun, countdowns, chores, schoolBus, mode, trip = null }) {
   const candidates = [];
@@ -1408,7 +1439,7 @@ async function makeHomePayload(nowDate, env) {
     school_bus: schoolBus,
     theme: theme ? { visible: true, ...theme, extra: themeExtra } : { visible: false, kind: "", title: "", sub: "", extra: "" },
     travel: { visible: showTravel, legs: travel.legs, trip: travel.trip },
-    layout: { extra_rows: extraRows, compact: extraRows >= 1, tight: extraRows >= 2 },
+    layout: layoutFor(extraRows, morningCalendarWindow || lateRundownWindow ? calendarResult.length : -1),
     hours: buildDisplayHours(rows, mode, today, tomorrow, now.hour, Boolean(clareWork && clareWork.active)),
     calendar: {
       visible: morningCalendarWindow || lateRundownWindow,

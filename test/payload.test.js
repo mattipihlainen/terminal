@@ -265,3 +265,19 @@ test("travel mode: if the destination forecast fails, the home screen still work
     delete process.env.TRIPS;
   }
 });
+
+test("calendar times are short so events stay on one line", () => {
+  const t = (s) => new Date(s);
+  assert.equal(server.compactTimeRange(t("2026-12-16T14:00:00Z"), t("2026-12-16T15:00:00Z")), "9–10 AM");
+  assert.equal(server.compactTimeRange(t("2026-12-16T23:15:00Z"), t("2026-12-17T00:15:00Z")), "6:15–7:15 PM");
+  assert.equal(server.compactTimeRange(t("2026-12-16T16:30:00Z"), t("2026-12-16T18:00:00Z")), "11:30 AM–1 PM");
+  assert.equal(server.compactTimeRange(t("2026-12-16T14:00:00Z"), null), "9 AM");
+});
+
+test("a busy morning calendar tightens the layout so the joke is not cut off", async () => {
+  const { payload } = await run("busy-school-morning");
+  assert.equal(payload.calendar.events.length, 3);
+  assert.deepEqual(payload.calendar.events.map((e) => e.time), ["9–10 AM", "6:15–7:15 PM", "7:45–8:45 PM"]);
+  assert.equal(payload.layout.calendar_rows, 2);
+  assert.equal(payload.layout.tight, true);
+});
