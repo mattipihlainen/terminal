@@ -20,7 +20,7 @@ command -v age >/dev/null || { echo "age is not installed (apt-get install age)"
 [ -f "$plain" ] || { echo "missing $plain"; exit 1; }
 
 node -e '
-  const allowed = ["TRIPS", "BIRTHDAYS", "CHORES", "SCHOOL_BUS_SCHOOLS", "SCHOOL_BUS_RUNS", "COUNTDOWN_KEYWORDS"];
+  const allowed = ["TRIPS", "BIRTHDAYS", "CHORES", "SCHOOL_BUS_SCHOOLS", "SCHOOL_BUS_RUNS", "COUNTDOWN_KEYWORDS", "POLL_TOKEN", "LEGACY_WEATHER"];
   const config = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
   const unknown = Object.keys(config).filter((k) => !allowed.includes(k));
   if (unknown.length) { console.error("unknown keys: " + unknown.join(", ")); process.exit(1); }

@@ -121,6 +121,7 @@ export function installFetch({ weather, alerts = ecAlerts([]), bus = osta(), cal
       return jsonResponse({ results: [{ name: "Miami", latitude: 25.77, longitude: -80.19, timezone: "America/New_York" }] });
     }
     if (url.startsWith("https://api.met.no/")) return jsonResponse({}, 503);
+    if (url === "https://trmnl.com/api/ips") return jsonResponse({ data: { ipv4: ["78.46.130.97", "157.230.59.36"], ipv6: [] } });
     if (url.startsWith("https://api.weather.gc.ca/")) return jsonResponse(alerts);
     if (url.includes("GetGeneralNotices")) return jsonResponse(bus.general);
     if (url.includes("GetBusNotifications")) return jsonResponse(bus.buses);

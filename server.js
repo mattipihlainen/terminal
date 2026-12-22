@@ -15,6 +15,7 @@ import { buildCountdowns, pickTheme, buildChores, isFirstSnow, configuredBirthda
 import { buildTravel, createDestinationWeather, createPlaceResolver, inTravelWindow } from "./lib/trips.js";
 import { cachedSource, fetchWithTimeout } from "./lib/cache.js";
 import { settings, privateConfigStatus } from "./lib/private.js";
+import { clientIp, tokenMatches, legacyMode, weatherOnly, trmnlIps, resetAccessCache } from "./lib/access.js";
 
 const VERSION = JSON.parse(fs.readFileSync(new URL("./package.json", import.meta.url), "utf8")).version;
 
@@ -1285,6 +1286,13 @@ export async function makePayload(nowDate = new Date()) {
   return makeHomePayload(nowDate, env);
 }
 
+// Weather only (always Ottawa, never travel mode), for callers that are not
+// allowed the family's data.
+export async function makePublicPayload(nowDate = new Date()) {
+  const env = settings();
+  return weatherOnly(await makeHomePayload(nowDate, env));
+}
+
 async function makeHomePayload(nowDate, env) {
   const now = localParts(nowDate);
   const today = isoDate(now);
@@ -1536,12 +1544,12 @@ export function makeFallbackPayload(error, nowDate = new Date()) {
   };
 }
 
-function sendJson(response, statusCode, object) {
+function sendJson(response, statusCode, object, cacheControl = "public, max-age=300") {
   const body = JSON.stringify(object);
   response.writeHead(statusCode, {
     "Content-Type": "application/json; charset=utf-8",
     "Content-Length": Buffer.byteLength(body),
-    "Cache-Control": "public, max-age=300"
+    "Cache-Control": cacheControl
   });
   response.end(body);
 }
@@ -1590,6 +1598,7 @@ export const server = http.createServer(async (request, response) => {
         chores_configured: Boolean(settings().CHORES),
         birthdays_configured: configuredBirthdays("2000-01-01", settings()).length,
         private_config: privateConfigStatus(),
+        polling: { secret_address: Boolean(settings().POLL_TOKEN), old_address: legacyMode(settings()) },
         deploy: deployInfo(),
         uber_relay_token_required: Boolean(process.env.UBER_RELAY_TOKEN)
       });
@@ -1620,9 +1629,31 @@ export const server = http.createServer(async (request, response) => {
       return;
     }
 
-    if (url.pathname === "/" || url.pathname === "/weather") {
+    // The screen's own address: /s/<POLL_TOKEN>/weather gets everything.
+    const secretRoute = url.pathname.match(/^\/s\/([^/]+)\/weather$/);
+    if (secretRoute) {
+      const env = settings();
+      if (!tokenMatches(secretRoute[1], env.POLL_TOKEN)) {
+        sendJson(response, 404, { error: "Not found" });
+        return;
+      }
       try {
-        sendJson(response, 200, await makePayload());
+        sendJson(response, 200, await makePayload(), "private, no-store");
+      } catch (error) {
+        console.error("Weather payload failed:", error);
+        sendJson(response, 200, makeFallbackPayload(error), "private, no-store");
+      }
+      return;
+    }
+
+    // The old public address. Full data only while no secret address is set,
+    // or (mode "trmnl") to TRMNL's own servers; weather only for everyone else.
+    if (url.pathname === "/" || url.pathname === "/weather") {
+      const mode = legacyMode(settings());
+      let full = mode === "full";
+      if (mode === "trmnl") full = (await trmnlIps()).includes(clientIp(request));
+      try {
+        sendJson(response, 200, full ? await makePayload() : await makePublicPayload(), full ? "private, no-store" : undefined);
       } catch (error) {
         console.error("Weather payload failed:", error);
         sendJson(response, 200, makeFallbackPayload(error));
@@ -1672,6 +1703,7 @@ export function __resetForTests() {
   calendarFetchInFlight.clear();
   parsedCalendarCache.clear();
   destinationForecasts.clear();
+  resetAccessCache();
   alertSource.reset();
   schoolBusSource.reset();
   snowHistorySource.reset();
