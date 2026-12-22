@@ -53,6 +53,7 @@ names as the environment settings below, and override them.
 | --- | --- |
 | `ICLOUD_CALENDAR_URL`, `ICLOUD_CALENDAR_URL_2` | Private iCloud calendar feeds (`webcal://` is fine). |
 | `TRIPS` or `TRIPS_FILE` | Trips as JSON (see below). Keep trip details out of this public repo. |
+| `POLL_TOKEN`, `LEGACY_WEATHER` | Private settings only: the screen's secret polling address, and what the old `/weather` address gives (`full`, `trmnl` or `off`). |
 | `PRIVATE_CONFIG_FILE` | Where the decrypted private settings are read from. Defaults to `.private-config.json` next to `server.js`, which each deploy writes from `private/config.json.age`. |
 | `BIRTHDAYS` | `Sam=2018-05-14, Ann=09-03`: birthdays shown even when they are not in the calendar. With a year the banner says "Happy 8th birthday". A birthday replaces a holiday on the same day. |
 | `CHORES` | `Dishes=Ann,Ben; Feed the cat=Ben,Ann`: one name per chore, rotating daily. |
@@ -94,8 +95,13 @@ titled like `Flight AC 1234 YOW → MIA`, `✈ Ottawa to Miami` or
   each new commit once GitHub's `test` check passes on it. Each deploy is
   health-checked and rolled back automatically if it fails. See
   `deploy/SETUP.md`. `server.js` needs the `lib/` folder.
-- `GET /weather` is the TRMNL polling URL. `GET /health` shows the version,
-  the state of every data source and the last deploy.
+- TRMNL polls a secret address, `/s/<POLL_TOKEN>/weather`, which gives
+  the full screen. `POLL_TOKEN` lives only in the encrypted private settings.
+  The old `/weather` address gives weather only (no calendar, names, chores,
+  birthdays or trips) to everyone, except TRMNL's own servers while
+  `LEGACY_WEATHER` is `trmnl`. See `lib/access.js`. `GET /health` shows the
+  version, the state of every data source, the last deploy and which
+  addresses are open.
 
 ## TRMNL markup
 
